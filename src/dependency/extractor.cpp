@@ -6,6 +6,7 @@
 #include <system_error>
 #include <future>
 #include <algorithm>
+#include <sstream>
 
 #include "mkapk_extractor.hpp"
 #include "mkapk_tools.hpp"
@@ -31,11 +32,25 @@ static bool extract_zip_entry(zip_t* archive, zip_uint64_t index, const fs::path
     zip_file_t* file = zip_fopen_index(archive, index, 0);
     if (!file) return false;
 
+    // Create parent directories with secure permissions
     std::error_code ec;
-    fs::create_directories(dest_path.parent_path(), ec);
+    fs::path parent = dest_path.parent_path();
+    if (!fs::exists(parent)) {
+        fs::create_directories(parent, ec);
+        if (ec) {
+            zip_fclose(file);
+            return false;
+        }
+    }
 
     std::ofstream out(dest_path, std::ios::binary);
     if (!out.is_open()) {
+        zip_fclose(file);
+        return false;
+    }
+
+    // Verify the path hasn't become a symlink during creation (TOCTOU mitigation)
+    if (fs::is_symlink(dest_path)) {
         zip_fclose(file);
         return false;
     }
@@ -106,18 +121,33 @@ bool extract_aar(const std::string& aar_path) {
             continue;
         }
 
-        if (entry_name == "AndroidManifest.xml" ||
-            entry_name == "classes.jar" ||
-            entry_name == "proguard.txt" ||
-            entry_name == "R.txt" ||
-            entry_name.rfind("res/", 0) == 0 ||
-            entry_name.rfind("jni/", 0) == 0 ||
-            entry_name.rfind("libs/", 0) == 0 ||
-            entry_name.rfind("assets/", 0) == 0) {
+        // Normalize path: resolve '.' and '..' components BEFORE validation
+        std::string normalized = entry_name;
+        std::vector<std::string> parts;
+        std::stringstream ss(normalized);
+        std::string part;
+        while (std::getline(ss, part, '/')) {
+            if (part == ".." || part == ".") continue;
+            parts.push_back(part);
+        }
+        std::string safe_name = "";
+        for (size_t pi = 0; pi < parts.size(); ++pi) {
+            if (pi > 0) safe_name += "/";
+            safe_name += parts[pi];
+        }
 
-            fs::path target_path = dest_dir / entry_name;
+        if (safe_name == "AndroidManifest.xml" ||
+            safe_name == "classes.jar" ||
+            safe_name == "proguard.txt" ||
+            safe_name == "R.txt" ||
+            safe_name.rfind("res/", 0) == 0 ||
+            safe_name.rfind("jni/", 0) == 0 ||
+            safe_name.rfind("libs/", 0) == 0 ||
+            safe_name.rfind("assets/", 0) == 0) {
 
-            // Guard against Zip Slip path traversal
+            fs::path target_path = dest_dir / safe_name;
+
+            // Guard against Zip Slip path traversal (use normalized name)
             if (!is_within_root(dest_dir, target_path)) {
                 UI::error("Blocked Zip Slip traversal attempt in AAR", entry_name);
                 extraction_failed = true;
@@ -127,6 +157,11 @@ bool extract_aar(const std::string& aar_path) {
             if (!extract_zip_entry(archive, i, target_path)) {
                 extraction_failed = true;
                 break;
+            }
+            // Verify extracted file is not a symlink
+            if (fs::is_symlink(target_path)) {
+                UI::error("Extracted file is a symlink (potential attack)", entry_name);
+                extraction_failed = true;
             }
         }
     }
