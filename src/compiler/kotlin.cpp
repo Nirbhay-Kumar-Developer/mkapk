@@ -102,11 +102,28 @@ Result<void> compile_incremental_kotlin(
     fs::path kotlin_lib_root = prefix_env ? fs::path(prefix_env) / "opt/kotlin/lib/" : "/data/data/com.termux/files/usr/opt/kotlin/lib/";
 
     fs::path parcelize_plugin = kotlin_lib_root / "kotlin-parcelize-compiler.jar";
+    fs::path serialization_plugin = kotlin_lib_root / "kotlinx-serialization-compiler.jar";
+
+    // Fallback: query KOTLIN_HOME for plugin paths
+    if (!fs::exists(parcelize_plugin) || !fs::exists(serialization_plugin)) {
+        const char* kotlin_home = std::getenv("KOTLIN_HOME");
+        if (kotlin_home) {
+            fs::path kh = kotlin_home;
+            if (!fs::exists(parcelize_plugin)) {
+                fs::path cand = kh / "lib" / "kotlin-parcelize-compiler.jar";
+                if (fs::exists(cand)) parcelize_plugin = cand;
+            }
+            if (!fs::exists(serialization_plugin)) {
+                fs::path cand = kh / "lib" / "kotlinx-serialization-compiler.jar";
+                if (fs::exists(cand)) serialization_plugin = cand;
+            }
+        }
+    }
+
     if (fs::exists(parcelize_plugin)) {
         args.push_back("-Xplugin=" + fs::absolute(parcelize_plugin).string());
     }
 
-    fs::path serialization_plugin = kotlin_lib_root / "kotlinx-serialization-compiler.jar";
     if (fs::exists(serialization_plugin)) {
         args.push_back("-Xplugin=" + fs::absolute(serialization_plugin).string());
     }

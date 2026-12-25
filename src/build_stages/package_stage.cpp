@@ -155,9 +155,19 @@ Result<void> PackageStage::execute(const MkapkConfig& config, PipelineContext& c
     std::vector<std::future<Result<std::string>>> workers;
     workers.reserve(package_matrix.size());
 
+    // RAII guard for temporary files per worker
+    struct TempFileGuard {
+        std::vector<fs::path> files;
+        ~TempFileGuard() { for (auto& f : files) { std::error_code ec; fs::remove(f, ec); } }
+        void add(fs::path f) { files.push_back(std::move(f)); }
+    };
+
     for (const auto& task : package_matrix) {
         workers.push_back(std::async(std::launch::async, [&ctx, &config, &ks_info, &signing_ipc_mutex, task, base_container]() -> Result<std::string> {
             fs::path loop_unsigned = ctx.build_dir / ("unsigned" + task.filename_suffix + ".apk");
+
+            TempFileGuard guard;
+            guard.add(loop_unsigned);
 
             std::error_code ec;
             fs::copy_file(base_container, loop_unsigned, fs::copy_options::overwrite_existing, ec);
@@ -167,14 +177,13 @@ Result<void> PackageStage::execute(const MkapkConfig& config, PipelineContext& c
 
             auto inject_res = inject_assets_and_dex(loop_unsigned, ctx.build_dir, config.assets_dir, task.target_abis, ctx.is_release);
             if (inject_res.is_err()) {
-                if (fs::exists(loop_unsigned)) fs::remove(loop_unsigned);
                 return Result<std::string>::error(inject_res.get_error());
             }
 
             fs::path isolated_aligned_apk = ctx.build_dir / ("aligned_temp" + task.filename_suffix + ".apk");
+            guard.add(isolated_aligned_apk);
             auto align_res = align_apk_isolated(ctx.tools["zipalign"], "4", loop_unsigned, isolated_aligned_apk, ctx.run_func);
             if (align_res.is_err()) {
-                if (fs::exists(loop_unsigned)) fs::remove(loop_unsigned);
                 return Result<std::string>::error(align_res.get_error());
             }
 
@@ -187,8 +196,7 @@ Result<void> PackageStage::execute(const MkapkConfig& config, PipelineContext& c
                 sign_res = sign_apk(ctx.tools["apksigner"], final_apk, isolated_aligned_apk, ks_info.first, ks_info.second, ctx.run_func);
             }
 
-            if (fs::exists(loop_unsigned)) fs::remove(loop_unsigned);
-            if (fs::exists(isolated_aligned_apk)) fs::remove(isolated_aligned_apk);
+            // TempFileGuard destructor handles cleanup on scope exit (success or failure)
 
             if (sign_res.is_err()) {
                 return Result<std::string>::error(sign_res.get_error());

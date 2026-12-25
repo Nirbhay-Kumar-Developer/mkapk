@@ -101,8 +101,12 @@ bool compile_native(
                 std::string compiler_c = "clang";
                 std::string compiler_cpp = "clang++";
 
+                // Include hash of source list to distinguish same-named targets
+                std::string sources_hash = "";
+                for (auto& s : target.sources) sources_hash += s;
+                std::hash<std::string> h; sources_hash = std::to_string(h(sources_hash)).substr(0, 8);
                 // Create completely isolated object caches named specifically after this library target task
-                fs::path obj_cache = bin_dir / "native_objs" / target.name / apk_lib_dir;
+                fs::path obj_cache = bin_dir / "native_objs" / (target.name + "_" + sources_hash) / apk_lib_dir;
                 fs::path lib_out = bin_dir / "lib" / apk_lib_dir;
                 fs::create_directories(obj_cache);
                 fs::create_directories(lib_out);
