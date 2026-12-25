@@ -1,9 +1,12 @@
 #define _POSIX_C_SOURCE 200112L
 #include <spawn.h>
 #include <fstream>
+#include <sstream>
+#include <set>
 #include <string>
 #include <vector>
 #include <filesystem>
+#include <algorithm>
 #include <cstdlib>
 #include <map>
 #include <sys/wait.h>
@@ -215,8 +218,13 @@ namespace MkapkEnv {
             }
         }
 
-        fs::path termux_tool = fs::path(TERMUX_BIN) / name;
+        // Check $PREFIX/bin first (Termux standard)
+        const char* prefix_env = std::getenv("PREFIX");
+        fs::path prefix_bin = prefix_env ? fs::path(prefix_env) / "bin" : fs::path("/data/data/com.termux/files/usr/bin");
+        fs::path termux_tool = prefix_bin / name;
         if (fs::exists(termux_tool)) return termux_tool.string();
+
+        // Fallback to bare name (let run_system_cmd resolve via PATH)
         return name;
     }
 
@@ -249,17 +257,21 @@ namespace MkapkEnv {
         // 1. MKAPK COORDINATOR & PRIVATE MAVEN DEPENDENCIES ($PREFIX/share/mkapk/)
         fs::path mkapk_dir = termux_share / "mkapk";
         if (fs::exists(mkapk_dir)) {
+            // Sort entries for deterministic order while skipping tools/ subtree
+            std::vector<fs::path> entries;
             for (auto it = fs::recursive_directory_iterator(mkapk_dir);
-            it != fs::recursive_directory_iterator(); ++it) {
-                
-                // Skip descending into the tools directory
+                 it != fs::recursive_directory_iterator(); ++it) {
                 if (it->is_directory() && it->path().filename() == "tools") {
                     it.disable_recursion_pending();
                     continue;
                 }
                 if (it->is_regular_file() && it->path().extension() == ".jar") {
-                    add_cp(it->path());
+                    entries.push_back(it->path());
                 }
+            }
+            std::sort(entries.begin(), entries.end());
+            for (const auto& entry : entries) {
+                add_cp(entry);
             }
         } else {
             UI::error("Missing mkapk share directory: " + mkapk_dir.string() + " Reinstall mkapk");
@@ -315,6 +327,21 @@ namespace MkapkEnv {
     bool init_project() {
         const fs::path TEMPLATE_PATH = fs::path(TERMUX_ETC) / "setup/proj-templates/android";
         UI::stage("Initialization", "Generating default project structure...");
+
+        // Safety: check if project already exists
+        std::vector<fs::path> existing = {
+            fs::current_path() / "src",
+            fs::current_path() / "res",
+            fs::current_path() / "AndroidManifest.xml",
+            fs::current_path() / "config.json"
+        };
+        bool has_existing = false;
+        for (auto& p : existing) { if (fs::exists(p)) { has_existing = true; break; } }
+        if (has_existing) {
+            UI::warn("Project files already exist in current directory.");
+            UI::info("Use 'mkapk init --force' to overwrite, or run in empty directory.");
+            return false;
+        }
 
         if (!fs::exists(TEMPLATE_PATH)) {
             UI::error("mkapk template directory not found: ", TEMPLATE_PATH.string());
