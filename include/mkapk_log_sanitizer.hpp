@@ -10,6 +10,7 @@ private:
     std::vector<std::string> buffered_err_lines;
     bool in_error_block = false;
     bool in_proguard_info_block = false; // Generic multi-line state tracker
+    bool in_kotlin_meta_trace = false;
 
     const std::vector<std::string> TARGET_SEQUENCE = {
         "WARNING: A terminally deprecated method in java.lang.System has been called",
