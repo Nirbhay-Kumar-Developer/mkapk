@@ -20,9 +20,7 @@ namespace IpcClient {
 
     /**
      * Dispatches a structured JSON command to the daemon.
-     * @param command The tool identifier (e.g., "javac", "d8", "resolve").
-     * @param args The command-line arguments for the tool.
-     * @param out_logs Buffer to store raw log lines for further processing.
+     * @param args The tool identifier (e.g., "javac", "d8", "resolve") followed by arguments.
      */
     Result<void> call_java_tool(const std::vector<std::string>& args);
 }
