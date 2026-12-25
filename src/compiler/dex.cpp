@@ -8,6 +8,8 @@
 #include <set>
 #include <cstdlib>
 #include <utility>
+#include <chrono>
+#include <unistd.h>
 
 #include "mkapk_helpers.hpp"
 #include "mkapk_tools.hpp"
@@ -85,11 +87,9 @@ Result<void> run_incremental_dex(
             base_name = base_name.substr(0, dollar_pos);
         }
 
-        // Canonicalize base name so Foo and FooKt share the same family key
+        // Keep Foo and FooKt separate: top-level Kotlin functions generate FooKt.class
+        // while a Java class Foo generates Foo.class. Merging them causes duplicate class defs in DEX.
         std::string canonical_base = base_name;
-        if (canonical_base.size() > 2 && canonical_base.rfind("Kt") == canonical_base.size() - 2) {
-            canonical_base = canonical_base.substr(0, canonical_base.size() - 2);
-        }
 
         std::string family_key = (rel_path.parent_path() / canonical_base).string();
 
@@ -119,7 +119,7 @@ Result<void> run_incremental_dex(
 
         // Collect generated R.java / Manifest.java classes for a single batched D8 pass
         if (is_gen_family) {
-            if (!seen_gen_families.insert(family_key).second) continue;
+            if (!seen_gen_families.insert((rel_path.parent_path() / base_name).string()).second) continue;
             if (fs::exists(class_dir)) {
                 for (const auto& entry : fs::directory_iterator(class_dir)) {
                     std::string filename = entry.path().filename().string();
@@ -170,6 +170,7 @@ Result<void> run_incremental_dex(
 
             std::vector<std::string> d8_args = {
                 D8,
+                "--intermediate",
                 "--min-api", min_api_val,
                 "--lib", fs::absolute(android_jar).string(),
                 "--classpath", abs_java_out.string(),
@@ -232,6 +233,7 @@ Result<void> run_incremental_dex(
 
         std::vector<std::string> d8_gen_args = {
             D8,
+            "--intermediate",
             "--min-api", min_api_val,
             "--lib", fs::absolute(android_jar).string(),
             "--output", fs::absolute(temp_gen_dir).string(),
@@ -302,6 +304,11 @@ Result<void> run_dex_r8(
     }
     fs::create_directories(temp_dex_cache);
 
+    // Use isolated temp directory OUTSIDE bin_dir for atomic move
+    fs::path r8_out_dir = bin_dir_path / ("r8_out_" + std::to_string(getpid()) + "_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(r8_out_dir);
+    auto r8_cleanup = [&]() { std::error_code ec; fs::remove_all(r8_out_dir, ec); };
+
     const char* prefix_env = std::getenv("PREFIX");
     fs::path kotlin_lib_root = prefix_env ? fs::path(prefix_env) / "opt/kotlin/lib/"
                                           : "/data/data/com.termux/files/usr/opt/kotlin/lib/";
@@ -314,7 +321,7 @@ Result<void> run_dex_r8(
         "--release",
         "--min-api", min_api_val,
         "--lib", fs::absolute(android_jar).string(),
-        "--output", temp_dex_cache.string()
+        "--output", r8_out_dir.string()
     };
 
     if (fs::exists(annotations_jar)) {
@@ -463,6 +470,7 @@ Result<void> run_dex_r8(
     // 6. Execute R8
     auto res = run_func(args, "R8 optimization failed");
     if (res.is_err()) {
+        r8_cleanup();
         if (fs::exists(temp_dex_cache)) {
             fs::remove_all(temp_dex_cache);
         }
@@ -479,9 +487,26 @@ Result<void> run_dex_r8(
         }
     }
 
-    // 8. Move newly generated classes*.dex from dex_cache to bin_dir_path
-    if (fs::exists(temp_dex_cache)) {
-        for (const auto& entry : fs::directory_iterator(temp_dex_cache)) {
+    // 8. Move newly generated classes*.dex from isolated output to bin_dir_path
+    // Verify output before committing: at least classes.dex must exist and be non-empty
+    bool has_valid_output = false;
+    if (fs::exists(r8_out_dir)) {
+        for (const auto& entry : fs::directory_iterator(r8_out_dir)) {
+            if (entry.is_regular_file() && entry.path().extension() == ".dex") {
+                if (entry.path().filename().string().rfind("classes", 0) == 0 && fs::file_size(entry.path()) > 0) {
+                    has_valid_output = true;
+                    break;
+                }
+            }
+        }
+    }
+    if (!has_valid_output) {
+        r8_cleanup();
+        return Result<void>::error("R8 produced no valid classes.dex output");
+    }
+
+    if (fs::exists(r8_out_dir)) {
+        for (const auto& entry : fs::directory_iterator(r8_out_dir)) {
             if (entry.is_regular_file() && entry.path().extension() == ".dex") {
                 std::string fname = entry.path().filename().string();
                 if (fname.rfind("classes", 0) == 0) {
@@ -489,9 +514,12 @@ Result<void> run_dex_r8(
                 }
             }
         }
-        // 9. Clean up temporary directory
+    }
+    // Clean up temporary directories
+    if (fs::exists(temp_dex_cache)) {
         fs::remove_all(temp_dex_cache);
     }
+    r8_cleanup();
 
     return Result<void>::success();
 }

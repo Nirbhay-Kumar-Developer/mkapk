@@ -1,5 +1,6 @@
 #include <vector>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <filesystem>
 #include <map>
@@ -71,7 +72,18 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
     // 3. Early exit: If DEX artifacts exist and no rebuild triggers were flagged, skip D8/R8
     fs::path target_classes_dex = ctx.build_dir / "classes.dex";
     if (!ctx.diff.needs_dex_rebuild && !ctx.diff.config_changed && !ctx.force_all && fs::exists(target_classes_dex)) {
-        return Result<void>::success();
+        // Verify dex integrity: non-empty + valid magic header
+        std::error_code ec;
+        auto size = fs::file_size(target_classes_dex, ec);
+        if (!ec && size > 0) {
+            // Quick magic check: DEX files start with "dex\n"
+            std::ifstream check(target_classes_dex, std::ios::binary);
+            char magic[4];
+            if (check.read(magic, 4) && memcmp(magic, "dex\n", 4) == 0) {
+                return Result<void>::success();
+            }
+        }
+        UI::warn("Existing classes.dex appears corrupted; forcing rebuild");
     }
 
     // 4. Release Mode: R8 Whole-Program Optimization & Tree Shaking
@@ -159,6 +171,7 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
                 std::string min_api_val = config.min_sdk.empty() ? "21" : config.min_sdk;
                 std::vector<std::string> d8_batch_args = {
                     "d8",
+                    "--intermediate",
                     "--min-api", min_api_val,
                     "--lib", fs::absolute(ctx.android_jar).string(),
                     "--output", temp_libs_dex_dir.string(),
