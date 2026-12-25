@@ -36,6 +36,24 @@ void LogSanitizer::process_stderr_line(const std::string& line) {
 void LogSanitizer::process_stdout_line(const std::string& line, const std::string& /* context */) {
     if (line.empty()) return;
 
+    // --- 0. R8/D8 KOTLIN METADATA SKEW TRACES ---
+    if (line.rfind("Warning: An error occurred when parsing kotlin metadata.", 0) == 0 ||
+        line.find("has malformed kotlin.metadata():") != std::string::npos) {
+        return;
+    }
+    if (line.rfind("Warning: Unexpected error during rewriting of Kotlin metadata", 0) == 0) {
+        in_kotlin_meta_trace = true;
+        return;
+    }
+    if (in_kotlin_meta_trace) {
+        if (line.rfind("at ", 0) == 0 ||
+            line.rfind("com.android.tools.r8.", 0) == 0 ||
+            line.rfind("\tat ", 0) == 0) {
+            return;
+        }
+        in_kotlin_meta_trace = false;
+    }
+
     // --- 1. GENERIC MULTI-LINE PROGUARD / R8 NOTICES ---
     // Detect start of any unused keep rule notice from any project/library
     if (line.rfind("Info in ", 0) == 0 || 
@@ -104,5 +122,6 @@ void LogSanitizer::flush() {
         flush_err_lines();
     }
     in_proguard_info_block = false;
+    in_kotlin_meta_trace = false;
     std::cout.flush();
 }
