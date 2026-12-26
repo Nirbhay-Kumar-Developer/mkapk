@@ -50,16 +50,32 @@ Result<void> NativeStage::execute(
         }
     }
 
-    // Rebuild native binaries if source files changed, headers shifted, config altered, or forced
+    // Rebuild if any expected .so output is missing for the requested ABIs
+    bool missing_native_so = false;
+    for (const auto& target : config.native_targets) {
+        for (const auto& arch : compile_architectures) {
+            std::string abi = MkapkEnv::triplet_to_abi(arch);
+            if (abi == "unknown") continue;
+            fs::path so_path = lib_dir / abi / ("lib" + target.name + ".so");
+            if (!fs::exists(so_path)) {
+                missing_native_so = true;
+                break;
+            }
+        }
+        if (missing_native_so) break;
+    }
+
+    // Rebuild native binaries if source files changed, headers shifted, .so missing, config altered, or forced
     bool needs_native_build = !changed_files.empty() ||
                               header_changed ||
+                              missing_native_so ||
                               config_changed ||
                               mode_switched ||
                               force_all;
 
     if (!config.native_targets.empty() && needs_native_build) {
-        // If a header modified, clear changed_files so compile_native() builds all target sources
-        std::vector<fs::path> files_to_compile = header_changed ? std::vector<fs::path>{} : changed_files;
+        // If a header modified or an ABI .so is missing, clear changed_files so compile_native() builds all target sources
+        std::vector<fs::path> files_to_compile = (header_changed || missing_native_so) ? std::vector<fs::path>{} : changed_files;
 
         UI::stage(UI::Msg::STAGE_NATIVE, UI::Msg::OP_COMPILING_NATIVE);
         bool native_ok = compile_native(config.ndk_bin, src_dir, build_dir,
