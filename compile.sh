@@ -14,13 +14,11 @@ echo ">> Build Mode: $BUILD_MODE"
 
 # --- Paths ---
 PKG_NAME="mkapk-aarch64"
-STORAGE_PATH="$(pwd)"
-LOCAL_PATH="$HOME/mkapk_tmp_build"
-CACHE_DIR="$LOCAL_PATH/.cache"
-BUILD_DIR="$LOCAL_PATH/build/$BUILD_MODE"
+CACHE_DIR=".cache"
+BUILD_DIR="build/$BUILD_MODE"
 
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
-SDK_LIB="${SDK_ROOT:-$HOME/android-sdk/Sdk}/cmdline-tools/latest/lib"
+SDK_LIB="$HOME/android-sdk/Sdk}/cmdline-tools/latest/lib"
 JAVA_SHARE="$PREFIX/share/java"
 KOTLIN_LIB="$PREFIX/opt/kotlin/lib"
 MANIFEST_FILE="config/MANIFEST.MF"
@@ -38,16 +36,6 @@ if [[ ! -f "$MANIFEST_FILE" || ! -f "$POM_FILE" ]]; then
     exit 1
 fi
 
-# --- Trap: Persist Build State Back to Storage on Exit ---
-trap '
-    mkdir -p "$STORAGE_PATH/build" "$STORAGE_PATH/.cache" "$STORAGE_PATH/config/target"
-    rsync -a "$LOCAL_PATH/build/" "$STORAGE_PATH/build/" 2>/dev/null || true
-    rsync -a "$LOCAL_PATH/.cache/" "$STORAGE_PATH/.cache/" 2>/dev/null || true
-    rsync -a "$LOCAL_PATH/config/target/" "$STORAGE_PATH/config/target/" 2>/dev/null || true
-    rsync -a "$LOCAL_PATH/$PKG_NAME/data/data/com.termux/files/usr/share/doc/mkapk/" \
-             "$STORAGE_PATH/$PKG_NAME/data/data/com.termux/files/usr/share/doc/mkapk/" 2>/dev/null || true
-' EXIT
-
 hash_dir() {
     find "$1" -type f -exec xxhsum {} + 2>/dev/null | sort | xxhsum | cut -d' ' -f1
 }
@@ -56,29 +44,6 @@ hash_files() {
     xxhsum "$@" 2>/dev/null | xxhsum | cut -d' ' -f1
 }
 
-# --- 0. Fast Incremental Sync to Persistent Local Storage ---
-echo ">> Syncing changed sources from storage..."
-mkdir -p "$LOCAL_PATH"
-
-rsync -a --update --delete \
-    --exclude='build/' \
-    --exclude='.cache/' \
-    --exclude='config/target/' \
-    --exclude='*.deb' \
-    "$STORAGE_PATH/" "$LOCAL_PATH/"
-
-if [[ ! -d "$LOCAL_PATH/build" && -d "$STORAGE_PATH/build" ]]; then
-    rsync -a "$STORAGE_PATH/build/" "$LOCAL_PATH/build/"
-fi
-if [[ ! -d "$LOCAL_PATH/.cache" && -d "$STORAGE_PATH/.cache" ]]; then
-    rsync -a "$STORAGE_PATH/.cache/" "$LOCAL_PATH/.cache/"
-fi
-if [[ ! -d "$LOCAL_PATH/config/target" && -d "$STORAGE_PATH/config/target" ]]; then
-    mkdir -p "$LOCAL_PATH/config/target"
-    rsync -a "$STORAGE_PATH/config/target/" "$LOCAL_PATH/config/target/"
-fi
-
-cd "$LOCAL_PATH"
 mkdir -p "$CACHE_DIR" "$BUILD_DIR"
 echo "$BUILD_MODE" > "$CACHE_DIR/build_mode"
 
@@ -223,8 +188,6 @@ if [[ "$DEB_INPUT_HASH" != "$OLD_DEB_HASH" || ! -f "${PKG_NAME}.deb" ]]; then
 
     echo ">> Building .deb..."
     dpkg-deb --build "$PKG_NAME"
-
-    cp "${PKG_NAME}.deb" "$STORAGE_PATH/"
     dpkg --install "${PKG_NAME}.deb"
 
     echo "$DEB_INPUT_HASH" > "$CACHE_DIR/deb.hash"

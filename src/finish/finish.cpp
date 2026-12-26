@@ -93,7 +93,7 @@ void auto_place_system_libraries(const MkapkConfig& config, const fs::path& bin_
                                 copied_libs.insert(so_name);
                                 UI::info(UI::Msg::OP_LIB_AUTOPLACED + "[" + abi_name + "] " + so_name + " (from dependency)");
                             } catch (const fs::filesystem_error& e) {
-                                UI::error("Failed to copy AAR native dependency: " + so_name + " to " + abi_name, e.what());
+                                throw std::runtime_error("Failed to copy AAR native dependency " + so_name + " to " + abi_name + ": " + e.what());
                             }
                         }
                     }
@@ -149,10 +149,10 @@ void auto_place_system_libraries(const MkapkConfig& config, const fs::path& bin_
                     fs::copy_file(resolved_source, target_abi_dir / filename, fs::copy_options::overwrite_existing);
                     UI::info(UI::Msg::OP_LIB_AUTOPLACED + "[" + abi_name + "] " + filename);
                 } catch (const fs::filesystem_error& e) {
-                    UI::error("Failed to copy library dependency: " + filename + " to " + abi_name, e.what());
+                    throw std::runtime_error("Failed to copy library dependency " + filename + " to " + abi_name + ": " + e.what());
                 }
             } else {
-                throw std::runtime_error("Fatal error");
+                throw std::runtime_error("Missing system shared library: " + filename + " for ABI: " + abi_name);
             }
         }
     }
@@ -231,26 +231,36 @@ Result<void> inject_assets_and_dex(
     }
     
     for (auto const& [arc_path, real_path] : injection_map) {
-        zip_int64_t idx = zip_name_locate(apk, arc_path.c_str(), 0);
-        if (idx >= 0) {
-            zip_delete(apk, idx);
+        bool is_native_lib = (arc_path.rfind("lib/", 0) == 0 && real_path.extension() == ".so");
+
+        zip_source_t* src = zip_source_file(apk, real_path.string().c_str(), 0, 0);
+        if (!src) {
+            std::string err_msg = zip_strerror(apk);
+            zip_discard(apk);
+            return Result<void>::error("Failed to open file for APK injection (" + arc_path + "): " + err_msg);
         }
 
-        bool is_native_lib = (arc_path.rfind("lib/", 0) == 0 && real_path.extension() == ".so");
-        fs::path file_to_inject = real_path;
+        zip_int64_t new_idx = zip_file_add(apk, arc_path.c_str(), src, ZIP_FL_OVERWRITE);
+        if (new_idx < 0) {
+            std::string err_msg = zip_strerror(apk);
+            zip_source_free(src);
+            zip_discard(apk);
+            return Result<void>::error("Failed to add entry to APK (" + arc_path + "): " + err_msg);
+        }
 
-        zip_source_t* src = zip_source_file(apk, file_to_inject.string().c_str(), 0, 0);
-        if (src) {
-            zip_int64_t new_idx = zip_file_add(apk, arc_path.c_str(), src, ZIP_FL_OVERWRITE);
-
-            // Keep .so files STORED (uncompressed) for direct mmap and 16KB/4KB page alignment
-            if (new_idx >= 0 && is_native_lib) {
-                zip_set_file_compression(apk, new_idx, ZIP_CM_STORE, 0);
-            }
+        // Keep .so files STORED (uncompressed) for direct mmap and 16KB/4KB page alignment
+        if (is_native_lib && zip_set_file_compression(apk, new_idx, ZIP_CM_STORE, 0) != 0) {
+            std::string err_msg = zip_strerror(apk);
+            zip_discard(apk);
+            return Result<void>::error("Failed to configure native library compression (" + arc_path + "): " + err_msg);
         }
     }
 
-    zip_close(apk);
+    if (zip_close(apk) != 0) {
+        std::string err_msg = zip_strerror(apk);
+        zip_discard(apk);
+        return Result<void>::error("Failed to finalize unsigned APK: " + err_msg);
+    }
     return Result<void>::success();
 }
 
@@ -323,7 +333,7 @@ Result<std::pair<std::string, std::string>> handle_debug_keystore() {
 
         std::string ks_str = debug_ks.string();
 
-        MkapkEnv::run_system_cmd({
+        bool generated = MkapkEnv::run_system_cmd({
             "keytool", "-genkey", "-v",
             "-keystore", ks_str,
             "-storepass", "android",
@@ -334,6 +344,9 @@ Result<std::pair<std::string, std::string>> handle_debug_keystore() {
             "-validity", "10000",
             "-dname", "CN=Android Debug"
         });
+        if (!generated || !fs::exists(debug_ks)) {
+            return Result<std::pair<std::string, std::string>>::error("Failed to generate debug keystore at: " + ks_str);
+        }
     }
     return Result<std::pair<std::string, std::string>>::success({debug_ks.string(), "androiddebugkey"});
 }

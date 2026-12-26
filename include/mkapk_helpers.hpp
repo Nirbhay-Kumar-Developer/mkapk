@@ -42,7 +42,8 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
     std::map<std::string, std::vector<fs::path>>& deleted_files,
     bool do_res,
     RunFunc run,
-    const std::vector<fs::path>& extra_jvm_classpaths = {}
+    const std::vector<fs::path>& extra_jvm_classpaths = {},
+    bool is_release = false
 );
 
 Result<void> smart_run(const std::vector<std::string>& args, const std::string& err_msg);

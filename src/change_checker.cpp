@@ -11,6 +11,7 @@
 #include <iterator>
 #include <utility>
 #include <algorithm>
+#include <cctype>
 
 #define XXH_INLINE_ALL
 #include <xxhash.h>
@@ -164,12 +165,23 @@ static std::vector<fs::path> expand_java_dependencies(
         discovered_new = false;
         for (auto it = source_cache.begin(); it != source_cache.end();) {
             bool depends = false;
+            auto is_ident_char = [](unsigned char c) {
+                return std::isalnum(c) || c == '_' || c == '$';
+            };
             for (const auto& sym : changed_class_symbols) {
-                std::regex sym_regex("\\b" + sym + "\\b");
-                if (std::regex_search(it->second, sym_regex)) {
-                    depends = true;
-                    break;
+                if (sym.empty()) continue;
+                size_t pos = it->second.find(sym);
+                while (pos != std::string::npos) {
+                    bool left_ok = (pos == 0) || !is_ident_char(static_cast<unsigned char>(it->second[pos - 1]));
+                    size_t end_pos = pos + sym.size();
+                    bool right_ok = (end_pos >= it->second.size()) || !is_ident_char(static_cast<unsigned char>(it->second[end_pos]));
+                    if (left_ok && right_ok) {
+                        depends = true;
+                        break;
+                    }
+                    pos = it->second.find(sym, pos + 1);
                 }
+                if (depends) break;
             }
 
             if (depends) {

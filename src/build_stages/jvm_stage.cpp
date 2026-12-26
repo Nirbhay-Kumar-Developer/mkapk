@@ -57,7 +57,8 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
             ctx.diff.deleted_files,
             (ctx.diff.res_changed || ctx.diff.config_changed || ctx.force_all),
             ctx.run_func,
-            extra_jvm_classpaths
+            extra_jvm_classpaths,
+            ctx.is_release
         );
 
         if (logic_res.is_err()) {

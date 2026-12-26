@@ -61,9 +61,23 @@ Result<void> ResourceStage::execute(const MkapkConfig& /*config*/, PipelineConte
 
     // 3. Compile modified or all resources into .flat / .flata files
     if (needs_compile) {
-        // Force full pass (pass nullptr for changed_resources) if config or profile changed
+        auto del_res_it = ctx.diff.deleted_files.find("res");
+        bool has_deleted_res = (del_res_it != ctx.diff.deleted_files.end() && !del_res_it->second.empty());
+
+        // If any app resource was deleted, clear compiled app .flat files (keep library .flata)
+        // and force a full app resource compile so deleted resources are not linked from cache.
+        if (has_deleted_res && fs::exists(flat_dir)) {
+            for (const auto& entry : fs::directory_iterator(flat_dir)) {
+                if (entry.is_regular_file() && entry.path().extension() == ".flat") {
+                    std::error_code ec;
+                    fs::remove(entry.path(), ec);
+                }
+            }
+        }
+
+        // Force full pass (pass nullptr for changed_resources) if config, profile, or deletions occurred
         const std::vector<fs::path>* changed_ptr =
-            (ctx.diff.res_changed && !ctx.diff.config_changed && !ctx.diff.mode_switched && !ctx.force_all)
+            (ctx.diff.res_changed && !has_deleted_res && !ctx.diff.config_changed && !ctx.diff.mode_switched && !ctx.force_all)
             ? &ctx.diff.changed_resources
             : nullptr;
 
