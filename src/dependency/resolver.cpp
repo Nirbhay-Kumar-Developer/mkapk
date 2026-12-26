@@ -237,8 +237,13 @@ static int compare_versions(const std::string& v1, const std::string& v2) {
         bool is_num2 = !s2.empty() && std::all_of(s2.begin(), s2.end(), ::isdigit);
 
         if (is_num1 && is_num2) {
-            long long n1 = std::stoll(s1);
-            long long n2 = std::stoll(s2);
+            auto strip_zeros = [](const std::string& s) {
+                size_t pos = s.find_first_not_of('0');
+                return (pos == std::string::npos) ? std::string("0") : s.substr(pos);
+            };
+            std::string n1 = strip_zeros(s1);
+            std::string n2 = strip_zeros(s2);
+            if (n1.size() != n2.size()) return (n1.size() > n2.size()) ? 1 : -1;
             if (n1 != n2) return (n1 > n2) ? 1 : -1;
         } else if (is_num1 && !is_num2) {
             return 1;

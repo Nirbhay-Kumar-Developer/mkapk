@@ -129,7 +129,10 @@ Result<void> PackageStage::execute(const MkapkConfig& config, PipelineContext& c
 
             for (const auto& entry : fs::recursive_directory_iterator(lib_dir)) {
                 if (entry.is_regular_file() && entry.path().extension() == ".so") {
-                    MkapkEnv::run_system_cmd({strip_tool, "--strip-unneeded", fs::absolute(entry.path()).string()});
+                    bool stripped = MkapkEnv::run_system_cmd({strip_tool, "--strip-unneeded", fs::absolute(entry.path()).string()});
+                    if (!stripped) {
+                        return Result<void>::error("Failed to strip native library: " + entry.path().filename().string());
+                    }
                 }
             }
         }

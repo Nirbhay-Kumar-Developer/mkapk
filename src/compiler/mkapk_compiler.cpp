@@ -186,7 +186,8 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
     std::map<std::string, std::vector<fs::path>>& deleted_files,
     bool do_res,
     RunFunc run,
-    const std::vector<fs::path>& extra_jvm_classpaths)
+    const std::vector<fs::path>& extra_jvm_classpaths,
+    bool is_release)
 {
     fs::path java_out = fs::absolute(bin_dir / "classes" / "java_classes");
     fs::path dex_cache = fs::absolute(bin_dir / "dex_cache");
@@ -239,7 +240,6 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
         std::vector<fs::path> joint_sources = changed_files["kotlin"];
         joint_sources.insert(joint_sources.end(), unified_java_sources.begin(), unified_java_sources.end());
 
-        bool is_release = (bin_dir.string().find("release") != std::string::npos);
 
         auto kot_res = compile_incremental_kotlin(
             tools["kotlinc"],

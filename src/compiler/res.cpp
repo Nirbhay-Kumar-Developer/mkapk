@@ -287,9 +287,19 @@ Result<void> link_manifest(
     }
 
     posix_spawn_file_actions_t actions;
-    posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_adddup2(&actions, err_pipe[1], STDERR_FILENO);
-    posix_spawn_file_actions_addclose(&actions, err_pipe[0]);
+    if (posix_spawn_file_actions_init(&actions) != 0) {
+        close(err_pipe[0]);
+        close(err_pipe[1]);
+        return Result<void>::error("Failed to initialize spawn file actions for aapt2 link.");
+    }
+    if (posix_spawn_file_actions_adddup2(&actions, err_pipe[1], STDERR_FILENO) != 0 ||
+        posix_spawn_file_actions_addclose(&actions, err_pipe[0]) != 0 ||
+        posix_spawn_file_actions_addclose(&actions, err_pipe[1]) != 0) {
+        posix_spawn_file_actions_destroy(&actions);
+        close(err_pipe[0]);
+        close(err_pipe[1]);
+        return Result<void>::error("Failed to configure spawn file actions for aapt2 link.");
+    }
 
     std::vector<char*> c_args;
     c_args.reserve(args.size() + 1);

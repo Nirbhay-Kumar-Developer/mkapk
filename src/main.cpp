@@ -38,6 +38,7 @@ void show_help() {
 
 bool clean_build_directory(bool target_release, bool target_debug) {
     size_t deleted_count = 0;
+    bool all_ok = true;
 
     // If no flags are passed explicitly, clean both by default
     if (!target_release && !target_debug) {
@@ -52,9 +53,11 @@ bool clean_build_directory(bool target_release, bool target_debug) {
                     deleted_count += fs::remove_all(target);
                     UI::success("Cleaned: " + target.string());
                 } catch (const fs::filesystem_error&) {
+                    all_ok = false;
                     UI::error("Failed to clean " + target.string() + ". Please try again or contact the maintainer.");
                 }
             } else {
+                all_ok = false;
                 UI::error("Failed to clean " + target.string() + " (not a directory). Please try again or contact the maintainer.");
             }
         }
@@ -69,8 +72,10 @@ bool clean_build_directory(bool target_release, bool target_debug) {
         clear_path(fs::absolute("build/release"));
     }
 
-    UI::success("Cleanup complete. Removed " + std::to_string(deleted_count) + " item(s).");
-    return true;
+    if (all_ok) {
+        UI::success("Cleanup complete. Removed " + std::to_string(deleted_count) + " item(s).");
+    }
+    return all_ok;
 }
 
 int main(int argc, char* argv[]) {
@@ -167,7 +172,12 @@ int main(int argc, char* argv[]) {
 
             // PASS CONFIG STRUCT TO HELPERS
             std::string daemon_classpath = MkapkEnv::get_jni_classpath(config);
-            IpcClient::start_daemon(daemon_classpath);
+            auto daemon_res = IpcClient::start_daemon(daemon_classpath);
+            if (daemon_res.is_err()) {
+                UI::error("Failed to start JVM daemon.", daemon_res.get_error());
+                std::cerr.rdbuf(old_cerr_buf);
+                return 1;
+            }
 
             try {
                 // PASS CONFIG STRUCT TO BUILD PIPELINE
