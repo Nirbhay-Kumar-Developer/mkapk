@@ -64,6 +64,15 @@ namespace MkapkEnv {
         auto it = ARCH_TO_ABI.find(triplet);
         return (it != ARCH_TO_ABI.end()) ? it->second : "unknown";
     }
+
+    inline std::string arch_to_apk_tag(const std::string& arch) {
+        std::string abi = triplet_to_abi(arch);
+        if (abi == "armeabi-v7a" || arch == "armeabi-v7a" || arch == "armv7") return "armv7";
+        if (abi == "arm64-v8a" || arch == "arm64-v8a" || arch == "arm64") return "arm64";
+        if (abi == "x86" || arch == "x86") return "x86";
+        if (abi == "x86_64" || arch == "x86_64") return "x86_64";
+        return (abi != "unknown") ? abi : arch;
+    }
     
     inline std::string get_host_arch() {
 #if defined(__arm__)
