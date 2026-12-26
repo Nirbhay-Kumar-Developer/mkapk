@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <map>
 #include <utility>
+#include <fstream>
+#include <sstream>
 
 #include "mkapk_helpers.hpp"
 #include "mkapk_tools.hpp"
@@ -59,6 +61,56 @@ std::string perform_build(const std::vector<std::string>& raw_args, const MkapkC
     auto [diff, new_state] = check_changes(ctx.build_dir, config, ctx.force_all, ctx.is_release);
     ctx.diff = diff;
     ctx.new_state = new_state;
+
+    // Check if all expected output APKs for the requested ABI flags exist
+    std::string profile_suffix = ctx.is_release ? ".release" : ".debug";
+    std::vector<fs::path> expected_apks;
+    if (ctx.ndk_all) {
+        expected_apks.push_back(ctx.bin_dir / (config.project_name + "-armv7" + profile_suffix + ".apk"));
+        expected_apks.push_back(ctx.bin_dir / (config.project_name + "-arm64" + profile_suffix + ".apk"));
+        expected_apks.push_back(ctx.bin_dir / (config.project_name + "-x86" + profile_suffix + ".apk"));
+        expected_apks.push_back(ctx.bin_dir / (config.project_name + "-x86_64" + profile_suffix + ".apk"));
+        expected_apks.push_back(ctx.bin_dir / (config.project_name + "-universal" + profile_suffix + ".apk"));
+    } else if (ctx.arch_target == "universal" || ctx.arch_target == "u") {
+        expected_apks.push_back(ctx.bin_dir / (config.project_name + "-universal" + profile_suffix + ".apk"));
+    } else {
+        expected_apks.push_back(ctx.bin_dir / (config.project_name + profile_suffix + ".apk"));
+    }
+
+    bool missing_expected_apk = false;
+    for (const auto& apk_path : expected_apks) {
+        if (!fs::exists(apk_path)) {
+            missing_expected_apk = true;
+            break;
+        }
+    }
+
+    // Track target ABI key so switching -arch triggers a rebuild even when APK filename is unchanged
+    std::string target_arch_key = ctx.ndk_all
+        ? "ndk-all"
+        : (ctx.arch_target.empty() ? MkapkEnv::get_host_arch() : ctx.arch_target);
+    std::string old_target_arch;
+    fs::path hash_file = ctx.build_dir / ".hashes" / (ctx.is_release ? "release_file_hashes.txt" : "debug_file_hashes.txt");
+    if (fs::exists(hash_file)) {
+        std::ifstream hf(hash_file);
+        std::string line;
+        while (std::getline(hf, line)) {
+            std::stringstream ss(line);
+            std::string type, path, hash;
+            if (std::getline(ss, type, '|') && std::getline(ss, path, '|') && std::getline(ss, hash, '|')) {
+                if (type == "meta" && path == "target_arch") {
+                    old_target_arch = hash;
+                    break;
+                }
+            }
+        }
+    }
+    ctx.new_state["meta|target_arch"] = target_arch_key;
+    bool target_arch_changed = (old_target_arch != target_arch_key);
+
+    if (missing_expected_apk || target_arch_changed) {
+        ctx.diff.needs_repackage = true;
+    }
 
     if (!ctx.diff.any_changes() && !ctx.force_all) {
         return "up-to-date";
