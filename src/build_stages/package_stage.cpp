@@ -148,7 +148,15 @@ Result<void> PackageStage::execute(const MkapkConfig& config, PipelineContext& c
     } else if (ctx.arch_target == "universal" || ctx.arch_target == "u") {
         package_matrix.push_back({"-universal" + profile_suffix, ctx.compile_architectures});
     } else {
-        package_matrix.push_back({profile_suffix, ctx.compile_architectures});
+        std::string active_arch = ctx.arch_target.empty() ? MkapkEnv::get_host_arch() : ctx.arch_target;
+        package_matrix.push_back({"-" + MkapkEnv::arch_to_apk_tag(active_arch) + profile_suffix, ctx.compile_architectures});
+
+        // Remove stale untagged APK so only <app>-<arch>.<profile>.apk exists for this build
+        fs::path legacy_apk = ctx.bin_dir / (config.project_name + profile_suffix + ".apk");
+        std::error_code ec;
+        if (fs::exists(legacy_apk, ec)) {
+            fs::remove(legacy_apk, ec);
+        }
     }
 
     std::mutex signing_ipc_mutex;

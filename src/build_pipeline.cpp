@@ -74,7 +74,8 @@ std::string perform_build(const std::vector<std::string>& raw_args, const MkapkC
     } else if (ctx.arch_target == "universal" || ctx.arch_target == "u") {
         expected_apks.push_back(ctx.bin_dir / (config.project_name + "-universal" + profile_suffix + ".apk"));
     } else {
-        expected_apks.push_back(ctx.bin_dir / (config.project_name + profile_suffix + ".apk"));
+        std::string active_arch = ctx.arch_target.empty() ? MkapkEnv::get_host_arch() : ctx.arch_target;
+        expected_apks.push_back(ctx.bin_dir / (config.project_name + "-" + MkapkEnv::arch_to_apk_tag(active_arch) + profile_suffix + ".apk"));
     }
 
     bool missing_expected_apk = false;
