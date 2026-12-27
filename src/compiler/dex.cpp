@@ -9,6 +9,8 @@
 #include <cstdlib>
 #include <utility>
 #include <chrono>
+#include <functional>
+#include <sstream>
 #include <unistd.h>
 
 #include "mkapk_helpers.hpp"
@@ -385,9 +387,11 @@ Result<void> run_dex_r8(
 
                     std::string entry_str(entry_name);
                     if (entry_str.rfind("META-INF/proguard/", 0) == 0 && entry_str.back() != '/') {
-                        // Namespace output directory to prevent collision across AAR "classes.jar" files
-                        std::string namespace_dir = jar.parent_path().filename().string() + "_" + jar.stem().string();
-                        fs::path rule_dest_dir = bin_dir_path / "extracted_proguard_rules" / namespace_dir;
+                        // Namespace output directory using a hash of the full JAR path to avoid AAR "extracted_aar/classes.jar" collisions
+                        std::size_t jar_hash = std::hash<std::string>{}(fs::absolute(jar).string());
+                        std::stringstream ns_ss;
+                        ns_ss << jar.stem().string() << "_" << std::hex << jar_hash;
+                        fs::path rule_dest_dir = bin_dir_path / "extracted_proguard_rules" / ns_ss.str();
                         fs::create_directories(rule_dest_dir);
 
                         fs::path out_rule_path = rule_dest_dir / fs::path(entry_str).filename();
