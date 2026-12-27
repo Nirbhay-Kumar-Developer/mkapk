@@ -86,11 +86,14 @@ std::string perform_build(const std::vector<std::string>& raw_args, const MkapkC
         }
     }
 
-    // Track target ABI key so switching -arch triggers a rebuild even when APK filename is unchanged
+    // Track target ABI key and -no-obs flag so switching either triggers a rebuild
+    bool no_obs = std::find(raw_args.begin(), raw_args.end(), "-no-obs") != raw_args.end();
+    std::string no_obs_key = no_obs ? "1" : "0";
     std::string target_arch_key = ctx.ndk_all
         ? "ndk-all"
         : (ctx.arch_target.empty() ? MkapkEnv::get_host_arch() : ctx.arch_target);
     std::string old_target_arch;
+    std::string old_no_obs;
     fs::path hash_file = ctx.build_dir / ".hashes" / (ctx.is_release ? "release_file_hashes.txt" : "debug_file_hashes.txt");
     if (fs::exists(hash_file)) {
         std::ifstream hf(hash_file);
@@ -101,13 +104,22 @@ std::string perform_build(const std::vector<std::string>& raw_args, const MkapkC
             if (std::getline(ss, type, '|') && std::getline(ss, path, '|') && std::getline(ss, hash, '|')) {
                 if (type == "meta" && path == "target_arch") {
                     old_target_arch = hash;
-                    break;
+                } else if (type == "meta" && path == "no_obs") {
+                    old_no_obs = hash;
                 }
             }
         }
     }
     ctx.new_state["meta|target_arch"] = target_arch_key;
+    ctx.new_state["meta|no_obs"] = no_obs_key;
     bool target_arch_changed = (old_target_arch != target_arch_key);
+    bool no_obs_changed = ctx.is_release && (old_no_obs != no_obs_key);
+
+    if (no_obs_changed) {
+        ctx.diff.needs_dex_rebuild = true;
+        ctx.diff.needs_resource_obfuscation = !no_obs;
+        ctx.diff.needs_repackage = true;
+    }
 
     if (missing_expected_apk || target_arch_changed) {
         ctx.diff.needs_repackage = true;
