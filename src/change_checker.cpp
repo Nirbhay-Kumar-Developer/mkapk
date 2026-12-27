@@ -129,28 +129,41 @@ static std::map<std::string, std::map<std::string, std::string>> load_state_map(
 }
 
 /**
- * SECTION 2: JAVA DEPENDENCY RESOLUTION
- * If A.java changes, finds all other .java files that import or refer to class A.
+ * SECTION 2: CROSS-LANGUAGE JVM DEPENDENCY RESOLUTION
+ * If a .java or .kt file changes, finds all other .java and .kt files that refer to its symbols
+ * (including Kotlin's generated *Kt top-level façade class for Java callers).
  */
-static std::vector<fs::path> expand_java_dependencies(
+static std::vector<fs::path> expand_jvm_dependencies(
     const fs::path& src_path,
-    const std::vector<fs::path>& directly_changed_java)
+    const std::vector<fs::path>& directly_changed_jvm)
 {
-    if (directly_changed_java.empty() || !fs::exists(src_path)) {
-        return directly_changed_java;
+    if (directly_changed_jvm.empty() || !fs::exists(src_path)) {
+        return directly_changed_jvm;
     }
+
+    auto add_symbols = [](const fs::path& file, std::set<std::string>& symbols) {
+        std::string stem = file.stem().string();
+        if (!stem.empty()) {
+            symbols.insert(stem);
+            if (file.extension() == ".kt") {
+                symbols.insert(stem + "Kt");
+            }
+        }
+    };
 
     std::set<std::string> changed_class_symbols;
-    for (const auto& file : directly_changed_java) {
-        changed_class_symbols.insert(file.stem().string());
+    for (const auto& file : directly_changed_jvm) {
+        add_symbols(file, changed_class_symbols);
     }
 
-    std::set<fs::path> resolved_batch(directly_changed_java.begin(), directly_changed_java.end());
+    std::set<fs::path> resolved_batch(directly_changed_jvm.begin(), directly_changed_jvm.end());
     std::vector<std::pair<fs::path, std::string>> source_cache;
 
-    // Cache content of all other Java sources in memory for quick scanning
+    // Cache content of all other Java and Kotlin sources in memory for quick scanning
     for (const auto& entry : fs::recursive_directory_iterator(src_path)) {
-        if (entry.is_regular_file() && entry.path().extension() == ".java") {
+        if (!entry.is_regular_file()) continue;
+        std::string ext = entry.path().extension().string();
+        if (ext == ".java" || ext == ".kt") {
             if (resolved_batch.find(entry.path()) == resolved_batch.end()) {
                 std::ifstream f(entry.path());
                 std::string content((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -159,7 +172,7 @@ static std::vector<fs::path> expand_java_dependencies(
         }
     }
 
-    // Fixed-point traversal: propagate dependencies transitively
+    // Fixed-point traversal: propagate dependencies transitively across Java and Kotlin
     bool discovered_new = true;
     while (discovered_new) {
         discovered_new = false;
@@ -186,7 +199,7 @@ static std::vector<fs::path> expand_java_dependencies(
 
             if (depends) {
                 resolved_batch.insert(it->first);
-                changed_class_symbols.insert(it->first.stem().string());
+                add_symbols(it->first, changed_class_symbols);
                 it = source_cache.erase(it);
                 discovered_new = true;
             } else {
@@ -265,8 +278,22 @@ public:
             }
         }
 
-        // Expand Java changes to all dependent classes
-        results.changed_files["java"] = expand_java_dependencies(src_path, directly_changed_java);
+        // Expand Java and Kotlin changes transitively across both languages
+        std::vector<fs::path> directly_changed_jvm = directly_changed_java;
+        auto& kt_changed = results.changed_files["kotlin"];
+        directly_changed_jvm.insert(directly_changed_jvm.end(), kt_changed.begin(), kt_changed.end());
+
+        std::vector<fs::path> expanded_jvm = expand_jvm_dependencies(src_path, directly_changed_jvm);
+        results.changed_files["java"].clear();
+        results.changed_files["kotlin"].clear();
+        for (const auto& p : expanded_jvm) {
+            std::string ext = p.extension().string();
+            if (ext == ".java") {
+                results.changed_files["java"].push_back(p);
+            } else if (ext == ".kt") {
+                results.changed_files["kotlin"].push_back(p);
+            }
+        }
 
 
         // 4. Scan Resources
