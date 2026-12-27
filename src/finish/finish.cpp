@@ -221,6 +221,19 @@ Result<void> inject_assets_and_dex(
         }
     }
 
+    // Inject extracted AAR library assets first so app assets/ can override them
+    auto dep_artifacts = MkapkExtractor::load_project_dependencies(bin_dir);
+    for (const auto& lib_assets_dir : dep_artifacts.assets_directories) {
+        if (fs::exists(lib_assets_dir) && fs::is_directory(lib_assets_dir)) {
+            for (const auto& entry : fs::recursive_directory_iterator(lib_assets_dir)) {
+                if (entry.is_regular_file()) {
+                    std::string rel = "assets/" + fs::relative(entry.path(), lib_assets_dir).string();
+                    injection_map[rel] = entry.path();
+                }
+            }
+        }
+    }
+
     if (!resolved_assets.empty() && fs::exists(resolved_assets)) {
         for (const auto& entry : fs::recursive_directory_iterator(resolved_assets)) {
             if (entry.is_regular_file()) {

@@ -29,6 +29,7 @@ struct DependencyArtifacts {
     std::vector<fs::path> all_artifacts;       // Raw .aar and .jar paths from dependencies.txt
     std::vector<fs::path> jvm_classpath_jars;  // classes.jar, libs/*.jar, and root .jar files
     std::vector<fs::path> res_directories;     // Extracted res/ directories
+    std::vector<fs::path> assets_directories;  // Extracted assets/ directories
     std::vector<fs::path> manifests;           // Extracted AndroidManifest.xml files
     std::vector<fs::path> jni_dirs;
     std::vector<fs::path> proguard_files;
