@@ -58,6 +58,16 @@ bool compile_native(
     // Shared cancellation flag across all detached async tasks to enable fail-fast
     auto abort_flag = std::make_shared<std::atomic<bool>>(false);
 
+    // If any C/C++ header changed, force recompilation of all sources in every target
+    bool header_changed = false;
+    for (const auto& f : changed_files) {
+        std::string ext = f.extension().string();
+        if (ext == ".h" || ext == ".hpp") {
+            header_changed = true;
+            break;
+        }
+    }
+
     // --- LAUNCH TARGET-AND-ARCHITECTURE COMPILATION MATRIX IN PARALLEL ---
     for (const auto& target : config.native_targets) {
 
@@ -75,7 +85,7 @@ bool compile_native(
             }
 
             // Incremental change constraint checker logic
-            if (changed_files.empty() || std::find(changed_files.begin(), changed_files.end(), src_path) != changed_files.end()) {
+            if (changed_files.empty() || header_changed || std::find(changed_files.begin(), changed_files.end(), src_path) != changed_files.end()) {
                 target_files_to_compile.push_back(src_path);
             }
         }
@@ -151,13 +161,18 @@ bool compile_native(
                     objects_updated = true;
                 }
 
-                // 2. Isolated Target Object Discovery
+                // 2. Isolated Target Object Discovery (derived strictly from active target.sources)
                 std::vector<std::string> obj_list;
-                if (fs::exists(obj_cache)) {
-                    for (const auto& entry : fs::recursive_directory_iterator(obj_cache)) {
-                        if (entry.is_regular_file() && entry.path().extension() == ".o") {
-                            obj_list.push_back(fs::absolute(entry.path()).string());
-                        }
+                for (const auto& src_str : target.sources) {
+                    fs::path src_path = fs::absolute(src_str);
+                    if (!fs::exists(src_path)) continue;
+                    std::string ext = src_path.extension().string();
+                    if (ext == ".h" || ext == ".hpp") continue;
+
+                    fs::path rel_path = fs::relative(src_path, src_dir);
+                    fs::path obj_file = obj_cache / rel_path.replace_extension(".o");
+                    if (fs::exists(obj_file)) {
+                        obj_list.push_back(fs::absolute(obj_file).string());
                     }
                 }
 
