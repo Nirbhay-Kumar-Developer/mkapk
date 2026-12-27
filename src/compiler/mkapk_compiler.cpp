@@ -142,14 +142,14 @@ Result<void> execute_plugin_compiler(
     return run(args, plugin.name + " pipeline execution error");
 }
 
-// Helper to purge stale .class files of a .java file before recompiling:
+// Helper to purge stale .class files of a .java or .kt file before recompiling:
 static void purge_stale_classes_for_sources(
-    const std::vector<fs::path>& java_sources,
+    const std::vector<fs::path>& sources,
     const fs::path& src_dir,
     const fs::path& gen_dir,
     const fs::path& java_out)
 {
-    for (const auto& src_file : java_sources) {
+    for (const auto& src_file : sources) {
         fs::path abs_src = fs::absolute(src_file);
         fs::path rel_path;
         if (abs_src.string().rfind(gen_dir.string(), 0) == 0) {
@@ -160,13 +160,21 @@ static void purge_stale_classes_for_sources(
             continue;
         }
 
+        bool is_kotlin = (abs_src.extension() == ".kt");
         std::string base_name = rel_path.stem().string();
+        std::string kt_name = base_name + "Kt";
         fs::path parent_dir = java_out / rel_path.parent_path();
         if (fs::exists(parent_dir)) {
             for (const auto& entry : fs::directory_iterator(parent_dir)) {
+                if (!entry.is_regular_file()) continue;
                 std::string fname = entry.path().filename().string();
-                if (fname == base_name + ".class" || fname.rfind(base_name + "$", 0) == 0) {
-                    fs::remove(entry.path());
+                bool match = (fname == base_name + ".class" || fname.rfind(base_name + "$", 0) == 0);
+                if (!match && is_kotlin) {
+                    match = (fname == kt_name + ".class" || fname.rfind(kt_name + "$", 0) == 0);
+                }
+                if (match) {
+                    std::error_code ec;
+                    fs::remove(entry.path(), ec);
                 }
             }
         }
@@ -234,8 +242,12 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
 
     changed_files["java"] = unified_java_sources;
 
+    fs::path abs_src_dir = fs::absolute(MkapkEnv::resolve_path(config.src_dir));
+
     // --- PHASE 2: JOINT KOTLIN COMPILATION STEP ---
     if (changed_files.find("kotlin") != changed_files.end() && !changed_files["kotlin"].empty()) {
+        purge_stale_classes_for_sources(changed_files["kotlin"], abs_src_dir, gen_src, java_out);
+
         std::string compose_plug = config.compose_plugin;
         std::vector<fs::path> joint_sources = changed_files["kotlin"];
         joint_sources.insert(joint_sources.end(), unified_java_sources.begin(), unified_java_sources.end());
@@ -257,7 +269,6 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
     }
 
     // --- PHASE 3: ABI-AWARE INCREMENTAL JAVA BYTECODE GENERATION ---
-    fs::path abs_src_dir = fs::absolute(MkapkEnv::resolve_path(config.src_dir));
     fs::path bytecode_state_file = fs::absolute(bin_dir / ".hashes" / "bytecode_graph.bin");
     fs::path impacted_list_file = fs::absolute(bin_dir / ".hashes" / "impacted_java.txt");
     fs::create_directories(bytecode_state_file.parent_path());
