@@ -67,6 +67,38 @@ static std::string trim(const std::string& str) {
     return str.substr(first, (last - first + 1));
 }
 
+static bool is_safe_path_component(const std::string& s) {
+    if (s.empty() || s == "." || s == "..") return false;
+    return s.find('/') == std::string::npos &&
+           s.find('\\') == std::string::npos &&
+           s.find('\0') == std::string::npos;
+}
+
+static bool is_safe_group_id(const std::string& group_id) {
+    if (group_id.empty() || group_id.front() == '.' || group_id.back() == '.') return false;
+    if (group_id.find('/') != std::string::npos ||
+        group_id.find('\\') != std::string::npos ||
+        group_id.find('\0') != std::string::npos ||
+        group_id.find("..") != std::string::npos) {
+        return false;
+    }
+    return true;
+}
+
+static bool is_within_dir(const fs::path& root, const fs::path& target) {
+    std::error_code ec;
+    fs::path canonical_root = fs::weakly_canonical(root, ec);
+    if (ec) return false;
+    fs::path canonical_target = fs::weakly_canonical(target, ec);
+    if (ec) return false;
+
+    auto [it_root, it_target] = std::mismatch(
+        canonical_root.begin(), canonical_root.end(),
+        canonical_target.begin(), canonical_target.end()
+    );
+    return it_root == canonical_root.end();
+}
+
 static inline uint16_t read_u16_le(std::istream& is) {
     uint8_t b[2];
     is.read(reinterpret_cast<char*>(b), 2);
@@ -152,6 +184,11 @@ static bool read_dependency_graph(const fs::path& graph_path, const fs::path& ca
         node.relative_path = tokens[4];
         node.file_path = cache_dir / node.relative_path;
 
+        // 0. Guard against path traversal in cached graph metadata
+        if (!is_within_dir(cache_dir, node.file_path)) {
+            return false;
+        }
+
         // 1. Verify artifact exists on disk in global cache
         if (!fs::exists(node.file_path) || fs::file_size(node.file_path) == 0) {
             return false;
@@ -188,6 +225,12 @@ static bool parse_coordinate(const std::string& raw, ParsedCoordinate& out) {
     } else {
         out.extension = parts[2];
         out.version = parts.back();
+    }
+
+    if (!is_safe_group_id(out.group_id) ||
+        !is_safe_path_component(out.artifact_id) ||
+        !is_safe_path_component(out.version)) {
+        return false;
     }
     return true;
 }
@@ -281,6 +324,12 @@ std::vector<std::string> resolve_dependencies(const std::vector<std::string>& co
         fs::path dep_dir = local_cache / group_path / pc.artifact_id / pc.version;
         fs::path graph_path = dep_dir / "graph.bin";
 
+        if (!is_within_dir(local_cache, dep_dir) || !is_within_dir(local_cache, graph_path)) {
+            UI::warn("Skipping dependency coordinate outside cache root: " + raw_coord);
+            all_cached = false;
+            break;
+        }
+
         std::vector<GraphNode> dep_nodes;
         if (read_dependency_graph(graph_path, local_cache, dep_nodes) && !dep_nodes.empty()) {
             combined_cached_nodes.insert(combined_cached_nodes.end(), dep_nodes.begin(), dep_nodes.end());
@@ -357,7 +406,7 @@ std::vector<std::string> resolve_dependencies(const std::vector<std::string>& co
                 std::replace(group_path.begin(), group_path.end(), '.', '/');
 
                 fs::path target_version_dir = local_cache / group_path / pc.artifact_id / pc.version;
-                if (fs::exists(target_version_dir) && fs::is_directory(target_version_dir)) {
+                if (is_within_dir(local_cache, target_version_dir) && fs::exists(target_version_dir) && fs::is_directory(target_version_dir)) {
                     for (const auto& entry : fs::recursive_directory_iterator(target_version_dir)) {
                         if (entry.is_regular_file()) {
                             std::string ext = entry.path().extension().string();
