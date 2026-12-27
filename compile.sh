@@ -18,7 +18,7 @@ CACHE_DIR=".cache"
 BUILD_DIR="build/$BUILD_MODE"
 
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
-SDK_LIB="$HOME/android-sdk/Sdk}/cmdline-tools/latest/lib"
+SDK_LIB="$HOME/android-sdk/Sdk/cmdline-tools/latest/lib"
 JAVA_SHARE="$PREFIX/share/java"
 KOTLIN_LIB="$PREFIX/opt/kotlin/lib"
 MANIFEST_FILE="config/MANIFEST.MF"
@@ -92,7 +92,7 @@ make -j"$(nproc)" BUILD_MODE="$BUILD_MODE"
 
 # --- 3. Delegate Java Coordinator & License Extraction to Maven ---
 JAVA_SRC_DIR="./java"
-MAVEN_TARGET="$LOCAL_PATH/config/target"
+MAVEN_TARGET="config/target"
 JAR_NAME="mkapk-coordinator.jar"
 JAR_PATH="$MAVEN_TARGET/$JAR_NAME"
 DEPS_DIR="$MAVEN_TARGET/dependencies"
@@ -117,10 +117,10 @@ else
 fi
 
 # --- 4. Auto-Generate Debian Copyright (C++ ELF + Third-Party + Maven) ---
-python3 "$LOCAL_PATH/scripts/generate_copyright.py" "$BUILD_MODE"
+python3 "scripts/generate_copyright.py" "$BUILD_MODE"
 
 # --- 5. Package Assembly & Deployment ---
-DEB_ROOT="$LOCAL_PATH/$PKG_NAME"
+DEB_ROOT="$PKG_NAME"
 PREFIX_PATH="$DEB_ROOT/data/data/com.termux/files/usr"
 BIN_DEST="$PREFIX_PATH/bin"
 SHARE_DEST="$PREFIX_PATH/share/mkapk"
@@ -141,15 +141,15 @@ if [[ -d "$DEB_ROOT/DEBIAN" ]]; then
 fi
 
 # 3. Copyright file & its generator script (ensures changes in licensing script trigger rebuild)
-COPYRIGHT_INPUT_HASH="$(hash_files "$COPYRIGHT_PATH" "$LOCAL_PATH/scripts/generate_copyright.py")"
+COPYRIGHT_INPUT_HASH="$(hash_files "$COPYRIGHT_PATH" "scripts/generate_copyright.py")"
 
 # 4. Java Coordinator JAR & Maven runtime dependencies
 JAVA_INPUT_HASH="$(hash_files "$JAR_PATH")$(hash_dir "$DEPS_DIR")"
 
 # 5. Local vendored JARs (e.g. AndResGuard in libs/), if present
 VENDORED_JAR_HASH=""
-if [[ -d "$LOCAL_PATH/libs" ]]; then
-    VENDORED_JAR_HASH="$(hash_dir "$LOCAL_PATH/libs")"
+if [[ -d "libs" ]]; then
+    VENDORED_JAR_HASH="$(hash_dir "libs")"
 fi
 
 # Combine all components into a single deterministic fingerprint
@@ -173,9 +173,9 @@ if [[ "$DEB_INPUT_HASH" != "$OLD_DEB_HASH" || ! -f "${PKG_NAME}.deb" ]]; then
     cp "$DEPS_DIR"/*.jar "$LIB_DEST/"
 
     # Copy vendored jars
-    if compgen -G "$LOCAL_PATH/libs/*.jar" > /dev/null; then
+    if compgen -G "libs/*.jar" > /dev/null; then
         mkdir -p "$SHARE_DEST/tools"
-        cp "$LOCAL_PATH/libs"/*.jar "$SHARE_DEST/tools/"
+        cp "libs"/*.jar "$SHARE_DEST/tools/"
     fi
 
     echo ">> Setting Permissions..."
