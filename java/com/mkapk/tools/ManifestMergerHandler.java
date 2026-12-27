@@ -63,9 +63,7 @@ public final class ManifestMergerHandler implements ToolHandler {
                         return false;
                     }
 
-                    outStream.println(
-                            "[INFO] ManifestMerger: Ignoring legacy --jar argument."
-                    );
+                    // Silently ignored for backwards compatibility.
                     break;
 
                 default:
@@ -160,12 +158,7 @@ public final class ManifestMergerHandler implements ToolHandler {
                     String messageFormat,
                     Object... args
             ) {
-                if (messageFormat != null) {
-                    outStream.printf(
-                            "[INFO] " + messageFormat + "%n",
-                            args
-                    );
-                }
+                // Info logging intentionally disabled to keep build output concise.
             }
 
             @Override
@@ -178,10 +171,6 @@ public final class ManifestMergerHandler implements ToolHandler {
         };
 
         try {
-            outStream.println(
-                    "[INFO] ManifestMerger: Starting application manifest merge."
-            );
-
             ManifestMerger2.Invoker invoker =
                     ManifestMerger2.newMerger(
                             mainManifest,
@@ -224,12 +213,6 @@ public final class ManifestMergerHandler implements ToolHandler {
                 invoker.addLibraryManifest(libraryManifest);
             }
 
-            outStream.println(
-                    "[INFO] ManifestMerger: Processing " +
-                    (libraryManifests.size() + 1) +
-                    " manifest(s)."
-            );
-
             MergingReport report = invoker.merge();
 
             // Log the merger's native diagnostics.
@@ -271,11 +254,6 @@ public final class ManifestMergerHandler implements ToolHandler {
             Files.write(
                     outputManifest.toPath(),
                     mergedXml.getBytes(StandardCharsets.UTF_8)
-            );
-
-            outStream.println(
-                    "[INFO] ManifestMerger: Successfully merged manifest: " +
-                    outputManifest
             );
 
             return true;

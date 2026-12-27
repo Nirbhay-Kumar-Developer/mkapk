@@ -99,19 +99,6 @@ bool merge_manifests(
         "--target-sdk", safe_target_sdk
     };
 
-    // Deduplicate and forward all resolved .jar dependencies so indexActiveClasses() indexes them
-    std::set<std::string> seen_jars;
-    for (const auto& path : resolved_paths) {
-        fs::path file_path = MkapkEnv::resolve_path(path);
-        if (file_path.extension() == ".jar" && fs::exists(file_path)) {
-            std::string abs_jar = fs::absolute(file_path).string();
-            if (seen_jars.insert(abs_jar).second) {
-                daemon_args.push_back("--jar");
-                daemon_args.push_back(abs_jar);
-            }
-        }
-    }
-
     for (const auto& item : target_manifests) {
         daemon_args.push_back(item);
     }
