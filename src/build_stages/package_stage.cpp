@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <vector>
 #include <filesystem>
 #include <map>
@@ -58,7 +59,8 @@ Result<void> PackageStage::execute(const MkapkConfig& config, PipelineContext& c
     fs::path base_container = base_unsigned_apk;
     fs::path obfuscated_cached_apk = ctx.build_dir / "unsigned_obfuscated.apk";
 
-    if (ctx.is_release) {
+    bool no_obs = std::find(ctx.raw_args.begin(), ctx.raw_args.end(), "-no-obs") != ctx.raw_args.end();
+    if (ctx.is_release && !no_obs) {
         fs::path resguard_jar = MkapkEnv::resolve_path("/data/data/com.termux/files/usr/share/mkapk/tools/AndResGuard-cli-1.2.15.jar");
         fs::path config_xml = fs::current_path() / "andresguard-config.xml";
         if (!fs::exists(config_xml)) config_xml = fs::current_path() / "andresguard.xml";
