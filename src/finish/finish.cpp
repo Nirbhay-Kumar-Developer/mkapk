@@ -160,15 +160,29 @@ void auto_place_system_libraries(const MkapkConfig& config, const fs::path& bin_
 
 // SECTION 2: APK ASSEMBLY, ALIGNMENT, AND SIGNING STAGES
 
-// Injects classes.dex, assets, and ONLY the requested native libraries for this package task.
+/**
+ * Injects compiled DEX files, native shared libraries (.so), AAR library assets,
+ * and application assets into an unsigned APK archive.
+ *
+ * Asset precedence: extracted AAR assets are staged first, then project assets
+ * overwrite any colliding relative paths so app assets always take priority.
+ * Native .so libraries are stored uncompressed (ZIP_CM_STORE) for direct mmap
+ * and 4KB/16KB page alignment compatibility.
+ *
+ * @param unsigned_apk Path to the target unsigned APK archive to modify in place.
+ * @param bin_dir      Build output directory containing classes*.dex, lib/, and dependencies.txt.
+ * @param assets_dir   Project assets/ directory (may be empty if unused).
+ * @param allowed_abis Target architecture triplets or ABI names to include under lib/.
+ * @param is_release   Unused; reserved for release-specific packaging options.
+ * @return Result<void>::success() on finalize, or an error describing the ZIP failure.
+ */
 Result<void> inject_assets_and_dex(
     const fs::path& unsigned_apk,
     const fs::path& bin_dir,
     const fs::path& assets_dir,
     const std::vector<std::string>& allowed_abis,
-    bool is_release)
+    bool /*is_release*/)
 {
-    fs::path dex_file = bin_dir / "classes.dex";
     fs::path native_libs_path = bin_dir / "lib";
     fs::path resolved_assets = assets_dir.empty() ? "" : fs::absolute(assets_dir);
 
@@ -178,6 +192,7 @@ Result<void> inject_assets_and_dex(
         return Result<void>::error("Crash within mkapk: cannot find unsigned apk");
     }
 
+    // 1. Collect compiled classes*.dex files from bin_dir
     std::map<std::string, fs::path> injection_map;
     if (fs::exists(bin_dir)) {
         for (const auto& entry : fs::directory_iterator(bin_dir)) {
@@ -189,7 +204,8 @@ Result<void> inject_assets_and_dex(
             }
         }
     }
-    // Map architecture triplets (e.g. "aarch64-linux-android") or raw ABIs (e.g. "arm64-v8a")
+
+    // 2. Map architecture triplets (e.g. "aarch64-linux-android") or raw ABIs (e.g. "arm64-v8a")
     std::vector<std::string> target_abis;
     for (const auto& entry : allowed_abis) {
         auto it = MkapkEnv::ARCH_TO_ABI.find(entry);
