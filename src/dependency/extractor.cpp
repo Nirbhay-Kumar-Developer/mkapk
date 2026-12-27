@@ -274,6 +274,12 @@ DependencyArtifacts load_project_dependencies(const fs::path& build_dir) {
             if (fs::exists(manifest)) {
                 result.manifests.push_back(manifest);
             }
+
+            // 5. Android assets
+            fs::path assets_dir = aar_dir / "assets";
+            if (fs::exists(assets_dir) && fs::is_directory(assets_dir) && !fs::is_empty(assets_dir)) {
+                result.assets_directories.push_back(assets_dir);
+            }
         }
     }
     return result;
