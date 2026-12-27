@@ -8,3 +8,6 @@ config/target
 
 mkapk-aarch64/data/data/com.termux/files/usr/share/doc/mkapk/copyright
 
+mkapk-aarch64/data/data/com.termux/files/usr/bin/
+mkapk-aarch64/data/data/com.termux/files/usr/share/doc/
+mkapk-aarch64/data/data/com.termux/files/usr/share/mkapk
