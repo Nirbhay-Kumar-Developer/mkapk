@@ -86,7 +86,7 @@ mkapk clean
 
 **Note:** This will disable incremental build for the next build.
 
-### Language Plugin Management (experimental)
+### Language Plugin Management (experimental: disabled for current release)
 
 To install a plugin, run:
 
