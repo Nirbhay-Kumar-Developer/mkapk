@@ -313,7 +313,8 @@ fs::path align_apk(const std::string& ZIPALIGN, const std::string& alignment,
 // Signs the APK.
 Result<void> sign_apk(const std::string& APKSIGNER, const fs::path& final_apk,
                       const fs::path& aligned_apk, const std::string& keystore,
-                      const std::string& alias, RunFunc run_func) {
+                      const std::string& alias, RunFunc run_func,
+                      bool is_release) {
 
     fs::path ks_path = fs::absolute(keystore);
     if (!fs::exists(ks_path)) {
@@ -328,8 +329,8 @@ Result<void> sign_apk(const std::string& APKSIGNER, const fs::path& final_apk,
         "--out", final_apk.string()
     };
 
-    // Automated debug profile credentials
-    if (alias == "androiddebugkey") {
+    // Automated debug profile credentials (never inferred from alias name)
+    if (!is_release) {
         args.push_back("--ks-pass");
         args.push_back("pass:android");
         args.push_back("--key-pass");
