@@ -74,7 +74,7 @@ public class Booter {
         stereotypes.add(new DefaultArtifactType("jar", "jar", "", "java", false, false));
         session.setArtifactTypeRegistry(stereotypes);
 
-        session.setChecksumPolicy(RepositoryPolicy.CHECKSUM_POLICY_WARN);
+        session.setChecksumPolicy(RepositoryPolicy.CHECKSUM_POLICY_FAIL);
         session.setTransferListener(null);
         session.setRepositoryListener(null);
 
