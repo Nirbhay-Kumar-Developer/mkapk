@@ -7,6 +7,9 @@
 #include <future>
 #include <algorithm>
 #include <sstream>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "mkapk_extractor.hpp"
 #include "mkapk_tools.hpp"
@@ -43,26 +46,40 @@ static bool extract_zip_entry(zip_t* archive, zip_uint64_t index, const fs::path
         }
     }
 
-    std::ofstream out(dest_path, std::ios::binary);
-    if (!out.is_open()) {
-        zip_fclose(file);
-        return false;
-    }
-
-    // Verify the path hasn't become a symlink during creation (TOCTOU mitigation)
-    if (fs::is_symlink(dest_path)) {
+    // O_NOFOLLOW atomically refuses to open or overwrite a symlink (eliminates TOCTOU)
+    int fd = ::open(dest_path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
+    if (fd < 0) {
         zip_fclose(file);
         return false;
     }
 
     char buffer[16384];
     zip_int64_t bytes_read;
+    bool write_ok = true;
     while ((bytes_read = zip_fread(file, buffer, sizeof(buffer))) > 0) {
-        out.write(buffer, bytes_read);
+        ssize_t total_written = 0;
+        while (total_written < bytes_read) {
+            ssize_t written = ::write(fd, buffer + total_written, static_cast<size_t>(bytes_read - total_written));
+            if (written < 0) {
+                if (errno == EINTR) continue;
+                write_ok = false;
+                break;
+            }
+            total_written += written;
+        }
+        if (!write_ok) break;
+    }
+
+    if (bytes_read < 0) {
+        write_ok = false;
+    }
+
+    if (::close(fd) != 0) {
+        write_ok = false;
     }
 
     zip_fclose(file);
-    return true;
+    return write_ok;
 }
 
 bool extract_aar(const std::string& aar_path) {
@@ -121,16 +138,34 @@ bool extract_aar(const std::string& aar_path) {
             continue;
         }
 
-        // Normalize path: resolve '.' and '..' components BEFORE validation
-        std::string normalized = entry_name;
+        // Reject absolute paths, backslashes, NUL bytes, and '..' traversal outright
+        if (entry_name.empty() ||
+            entry_name.front() == '/' ||
+            entry_name.find('\\') != std::string::npos ||
+            entry_name.find('\0') != std::string::npos) {
+            UI::error("Blocked unsafe path in AAR", entry_name);
+            extraction_failed = true;
+            break;
+        }
+
         std::vector<std::string> parts;
-        std::stringstream ss(normalized);
+        std::stringstream ss(entry_name);
         std::string part;
+        bool has_traversal = false;
         while (std::getline(ss, part, '/')) {
-            if (part == ".." || part == ".") continue;
+            if (part == "..") {
+                has_traversal = true;
+                break;
+            }
+            if (part.empty() || part == ".") continue;
             parts.push_back(part);
         }
-        std::string safe_name = "";
+        if (has_traversal) {
+            UI::error("Blocked Zip Slip traversal attempt in AAR", entry_name);
+            extraction_failed = true;
+            break;
+        }
+        std::string safe_name;
         for (size_t pi = 0; pi < parts.size(); ++pi) {
             if (pi > 0) safe_name += "/";
             safe_name += parts[pi];
@@ -158,10 +193,11 @@ bool extract_aar(const std::string& aar_path) {
                 extraction_failed = true;
                 break;
             }
-            // Verify extracted file is not a symlink
+            // Defense-in-depth symlink check
             if (fs::is_symlink(target_path)) {
                 UI::error("Extracted file is a symlink (potential attack)", entry_name);
                 extraction_failed = true;
+                break;
             }
         }
     }
