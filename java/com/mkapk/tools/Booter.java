@@ -30,7 +30,6 @@ public class Booter {
             if (dependency == null) return false;
             String scope = dependency.getScope();
             return !JavaScopes.TEST.equalsIgnoreCase(scope)
-                    && !JavaScopes.PROVIDED.equalsIgnoreCase(scope)
                     && !"system".equalsIgnoreCase(scope);
         }
 

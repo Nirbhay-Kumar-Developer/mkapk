@@ -24,6 +24,8 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 public class DependencyResolver implements ToolHandler {
 
@@ -237,7 +239,6 @@ public class DependencyResolver implements ToolHandler {
 
     private static boolean isExcludedScope(String scope) {
         return JavaScopes.TEST.equalsIgnoreCase(scope)
-                || JavaScopes.PROVIDED.equalsIgnoreCase(scope)
                 || "system".equalsIgnoreCase(scope);
     }
 
@@ -291,7 +292,56 @@ public class DependencyResolver implements ToolHandler {
             } catch (Exception ignored) {}
         }
 
+        // Strategy 5: Generic Kotlin Multiplatform (KMP) JVM variant resolution.
+        // KMP umbrella JARs (e.g. annotation-1.6.0.jar) contain only META-INF/kotlin-project-structure-metadata.json
+        // and zero .class files; the actual bytecode lives in <artifactId>-jvm.
+        if ((resolvedFile == null || isKmpMetadataStubJar(resolvedFile)) && !art.getArtifactId().endsWith("-jvm")) {
+            Artifact jvmVariant = new DefaultArtifact(
+                    art.getGroupId(),
+                    art.getArtifactId() + "-jvm",
+                    art.getClassifier(),
+                    "jar",
+                    art.getVersion()
+            );
+            try {
+                ArtifactResult jvmRes = system.resolveArtifact(session, new ArtifactRequest(jvmVariant, repos, null));
+                if (jvmRes.isResolved() && jvmRes.getArtifact().getFile() != null) {
+                    File jvmFile = jvmRes.getArtifact().getFile();
+                    if (jvmFile.exists() && !isKmpMetadataStubJar(jvmFile)) {
+                        resolvedFile = jvmFile;
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
         return resolvedFile;
+    }
+
+    /**
+     * Returns true if the given JAR is a Kotlin Multiplatform umbrella stub
+     * (contains kotlin-project-structure-metadata.json and no .class entries).
+     */
+    private static boolean isKmpMetadataStubJar(File jar) {
+        if (jar == null || !jar.isFile() || !jar.getName().endsWith(".jar")) {
+            return false;
+        }
+        boolean hasKmpMetadata = false;
+        boolean hasClasses = false;
+        try (ZipFile zf = new ZipFile(jar)) {
+            Enumeration<? extends ZipEntry> entries = zf.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                if ("META-INF/kotlin-project-structure-metadata.json".equals(name)) {
+                    hasKmpMetadata = true;
+                } else if (name.endsWith(".class")) {
+                    hasClasses = true;
+                    break;
+                }
+            }
+        } catch (IOException ignored) {
+            return false;
+        }
+        return hasKmpMetadata && !hasClasses;
     }
 
     /**
