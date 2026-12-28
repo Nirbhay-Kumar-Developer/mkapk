@@ -24,7 +24,6 @@ struct PipelineContext {
     std::filesystem::path android_jar;
 
     std::map<std::string, std::string> tools;
-    std::map<std::string, LanguagePlugin> active_plugins;
     RunFunc run_func;
 
     std::vector<std::string> all_resolved_artifacts;

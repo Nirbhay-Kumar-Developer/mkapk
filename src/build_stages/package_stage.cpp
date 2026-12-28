@@ -206,7 +206,7 @@ Result<void> PackageStage::execute(const MkapkConfig& config, PipelineContext& c
             {
                 std::lock_guard<std::mutex> lock(signing_ipc_mutex);
                 UI::stage(UI::Msg::STAGE_SIGN, final_apk.filename().string());
-                sign_res = sign_apk(ctx.tools["apksigner"], final_apk, isolated_aligned_apk, ks_info.first, ks_info.second, ctx.run_func);
+                sign_res = sign_apk(ctx.tools["apksigner"], final_apk, isolated_aligned_apk, ks_info.first, ks_info.second, ctx.run_func, ctx.is_release);
             }
 
             // TempFileGuard destructor handles cleanup on scope exit (success or failure)

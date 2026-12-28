@@ -19,7 +19,6 @@
 #include "mkapk_helpers.hpp"
 #include "mkapk_tools.hpp"
 #include "mkapk_config.hpp"
-#include "mkapk_plugin_manager.hpp"
 
 namespace fs = std::filesystem;
 
@@ -233,21 +232,8 @@ public:
         results.mode_switched = (old_state["meta"]["mode"] != current_mode);
         next_state["meta|mode"] = current_mode;
 
-        // 2. Discover Plugins
-        std::map<std::string, LanguagePlugin> installed_plugins = MkapkPluginManager::load_installed_plugins();
-        if (installed_plugins.find(".java") == installed_plugins.end()) {
-            installed_plugins[".java"] = {"java", "javac", ".java", "jvm", "", true};
-        }
-        if (installed_plugins.find(".kt") == installed_plugins.end()) {
-            installed_plugins[".kt"] = {"kotlin", "kotlinc", ".kt", "jvm", "", true};
-        }
-        std::vector<std::string> native_exts = {".cpp", ".h", ".c", ".s", ".cc", ".hpp"};
-        for (const auto& ext : native_exts) {
-            if (installed_plugins.find(ext) == installed_plugins.end()) {
-                installed_plugins[ext] = {"native", "clang", ext, "native", "", true};
-            }
-        }
-
+        // 2. Known Native Source Extensions
+        const std::set<std::string> native_exts = {".cpp", ".h", ".c", ".s", ".cc", ".hpp"};
         results.changed_files["java"] = {};
         results.changed_files["kotlin"] = {};
         results.changed_files["native"] = {};
@@ -268,11 +254,10 @@ public:
                     std::string ext = entry.path().extension().string();
                     if (ext == ".java") {
                         directly_changed_java.push_back(entry.path());
-                    } else {
-                        auto plugin_match = installed_plugins.find(ext);
-                        if (plugin_match != installed_plugins.end()) {
-                            results.changed_files[plugin_match->second.name].push_back(entry.path());
-                        }
+                    } else if (ext == ".kt") {
+                        results.changed_files["kotlin"].push_back(entry.path());
+                    } else if (native_exts.count(ext)) {
+                        results.changed_files["native"].push_back(entry.path());
                     }
                 }
             }
