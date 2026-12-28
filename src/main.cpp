@@ -8,7 +8,6 @@
 #include <mutex>
 #include "mkapk_helpers.hpp"
 #include "mkapk_ui.hpp"
-#include "mkapk_plugin_manager.hpp"
 #include "mkapk_ipc.hpp"
 #include "mkapk_config.hpp"
 
@@ -24,8 +23,6 @@ void show_help() {
               << "  clean         Remove build artifacts.\n"
               << "                  -d  Wipe debug compilation cache (build/debug)\n"
               << "                  -r  Wipe release optimization cache (build/release)\n"
-              << "  install <pl>  Unpack and install a signed language plugin package (.pl).\n"
-              << "  uninstall <n> Remove a language plugin configuration and its footprint cache.\n"
               << "  help          Show this help menu.\n\n"
               << UI::CYAN << "Options:\n" << UI::RESET
               << "  -release      Build a production-ready package with optimizations and obfuscation.\n"
@@ -112,28 +109,6 @@ int main(int argc, char* argv[]) {
             bool target_debug = std::find(args.begin(), args.end(), "-d") != args.end();
 
             bool success = clean_build_directory(target_release, target_debug);
-            std::cerr.rdbuf(old_cerr_buf);
-            return success ? 0 : 1;
-        }
-
-        if (command == "install") {
-            if (args.size() < 2) {
-                UI::error("Missing target package path. Usage: mkapk install <plugin.pl>");
-                std::cerr.rdbuf(old_cerr_buf);
-                return 1;
-            }
-            bool success = MkapkPluginManager::install_plugin(args[1]);
-            std::cerr.rdbuf(old_cerr_buf);
-            return success ? 0 : 1;
-        }
-
-        if (command == "uninstall") {
-            if (args.size() < 2) {
-                UI::error("Missing target plugin name. Usage: mkapk uninstall <plugin_name>");
-                std::cerr.rdbuf(old_cerr_buf);
-                return 1;
-            }
-            bool success = MkapkPluginManager::uninstall_plugin(args[1]);
             std::cerr.rdbuf(old_cerr_buf);
             return success ? 0 : 1;
         }

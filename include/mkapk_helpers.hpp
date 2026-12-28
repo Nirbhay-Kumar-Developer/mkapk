@@ -35,7 +35,6 @@ void cleanup_stale_assets(
 Result<std::pair<fs::path, fs::path>> compile_source_logic(
     const MkapkConfig& config,
     std::map<std::string, std::string>& tools,
-    const std::map<std::string, LanguagePlugin>& active_plugins,
     const fs::path& android_jar,
     const fs::path& bin_dir,
     std::map<std::string, std::vector<fs::path>>& changed_files,

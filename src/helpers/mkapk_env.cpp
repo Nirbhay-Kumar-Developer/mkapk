@@ -339,7 +339,6 @@ namespace MkapkEnv {
         for (auto& p : existing) { if (fs::exists(p)) { has_existing = true; break; } }
         if (has_existing) {
             UI::warn("Project files already exist in current directory.");
-            UI::info("Use 'mkapk init --force' to overwrite, or run in empty directory.");
             return false;
         }
 

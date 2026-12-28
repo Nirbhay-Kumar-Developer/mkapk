@@ -32,7 +32,7 @@ Result<void> smart_run(const std::vector<std::string>& args, const std::string& 
     // This allows the native child process to cleanly inherit the parent's terminal
     // stdin context so you can type your password securely.
     bool is_release_signing = (tool_name == "apksigner" &&
-                               std::find(args.begin(), args.end(), "androiddebugkey") == args.end());
+                               std::find(args.begin(), args.end(), "--ks-pass") == args.end());
 
     bool use_daemon = (tool_name == "d8" || tool_name == "r8" ||
                        tool_name == "javac" || tool_name == "resguard" ||

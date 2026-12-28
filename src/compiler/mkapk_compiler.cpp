@@ -101,47 +101,6 @@ void cleanup_stale_assets(const std::map<std::string, std::vector<fs::path>>& de
     }
 }
 
-/**
- * Executes a dynamic compilation process for a registered language plugin.
- */
-Result<void> execute_plugin_compiler(
-    const LanguagePlugin& plugin,
-    const std::vector<fs::path>& files,
-    const fs::path& java_out,
-    const fs::path& bin_dir,
-    const fs::path& android_jar,
-    RunFunc run)
-{
-    if (files.empty()) return Result<void>::success();
-
-    std::string details = "Compiling " + std::to_string(files.size()) + " files via " + plugin.compiler;
-    if (plugin.is_verified) {
-        details += " [Verified]";
-    }
-    UI::stage(plugin.name, details);
-
-    std::vector<std::string> args = { plugin.compiler };
-
-    if (plugin.output_type == "jvm") {
-        args.push_back("-classpath");
-        args.push_back(fs::absolute(android_jar).string() + ":" + fs::absolute(java_out).string());
-        args.push_back("-d");
-        args.push_back(fs::absolute(java_out).string());
-    } else if (plugin.output_type == "native") {
-        fs::path native_out_dir = bin_dir / "libs" / "obj";
-        fs::create_directories(native_out_dir);
-
-        args.push_back("-c");
-        args.push_back("-I" + fs::absolute(android_jar).parent_path().string());
-    }
-
-    for (const auto& path : files) {
-        args.push_back(fs::absolute(path).string());
-    }
-
-    return run(args, plugin.name + " pipeline execution error");
-}
-
 // Helper to purge stale .class files of a .java or .kt file before recompiling:
 static void purge_stale_classes_for_sources(
     const std::vector<fs::path>& sources,
@@ -187,7 +146,6 @@ static void purge_stale_classes_for_sources(
 Result<std::pair<fs::path, fs::path>> compile_source_logic(
     const MkapkConfig& config,
     std::map<std::string, std::string>& tools,
-    const std::map<std::string, LanguagePlugin>& active_plugins,
     const fs::path& android_jar,
     const fs::path& bin_dir,
     std::map<std::string, std::vector<fs::path>>& changed_files,
@@ -295,22 +253,6 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
         );
         if (java_res.is_err()) {
             return Result<std::pair<fs::path, fs::path>>::error(java_res.get_error());
-        }
-    }
-    
-
-    // --- PHASE 4: EXTENSIBLE DYNAMIC PLUGIN PIPELINE ---
-    for (const auto& [ext, plugin] : active_plugins) {
-        if (plugin.name == "java" || plugin.name == "kotlin" || plugin.name == "native") {
-            continue;
-        }
-
-        auto change_entry = changed_files.find(plugin.name);
-        if (change_entry != changed_files.end() && !change_entry->second.empty()) {
-            auto plug_res = execute_plugin_compiler(plugin, change_entry->second, java_out, bin_dir, android_jar, run);
-            if (plug_res.is_err()) {
-                return Result<std::pair<fs::path, fs::path>>::error(plug_res.get_error());
-            }
         }
     }
 

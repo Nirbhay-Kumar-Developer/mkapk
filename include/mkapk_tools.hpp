@@ -15,15 +15,6 @@ namespace fs = std::filesystem;
 
 using RunFunc = std::function<Result<void>(const std::vector<std::string>&, const std::string&)>;
 
-struct LanguagePlugin {
-    std::string name;
-    std::string compiler;
-    std::string source_extension;
-    std::string output_type;
-    std::string apt_package;
-    bool is_verified = false;
-};
-
 // Structural and actionable build flags
 struct BuildResults {
     // Stage Booleans
@@ -199,7 +190,8 @@ Result<void> sign_apk(
     const fs::path& aligned_apk,
     const std::string& keystore,
     const std::string& alias,
-    RunFunc run_func
+    RunFunc run_func,
+    bool is_release = true
 );
 
 Result<std::pair<std::string, std::string>> handle_debug_keystore();

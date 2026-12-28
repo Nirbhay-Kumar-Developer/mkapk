@@ -51,7 +51,6 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
         auto logic_res = compile_source_logic(
             config,
             ctx.tools,
-            ctx.active_plugins,
             ctx.android_jar,
             ctx.build_dir,
             ctx.diff.changed_files,
@@ -111,8 +110,7 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
 
         std::vector<fs::path> unified_dex_targets;
         for (const auto& [lang, files] : ctx.diff.changed_files) {
-            auto plug_it = ctx.active_plugins.find("." + lang);
-            if (lang == "java" || lang == "kotlin" || (plug_it != ctx.active_plugins.end() && plug_it->second.output_type == "jvm")) {
+            if (lang == "java" || lang == "kotlin") {
                 for (const auto& f : files) unified_dex_targets.push_back(f);
             }
         }
