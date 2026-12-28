@@ -335,8 +335,6 @@ Result<void> run_dex_r8(
     fs::path baseline_rules = bin_dir_path / "mkapk_baseline_rules.pro";
     std::ofstream baseline_file(baseline_rules);
     if (baseline_file.is_open()) {
-        baseline_file << "-dontwarn **\n";
-        baseline_file << "-ignorewarnings\n";
         if (no_obs) {
             baseline_file << "-dontobfuscate\n";
         }
