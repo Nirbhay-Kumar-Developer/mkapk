@@ -15,6 +15,13 @@ struct NativeTargetConfig {
     std::vector<std::string> extra_flags;
 };
 
+struct CompilationFlagsConfig {
+    std::vector<std::string> java;
+    std::vector<std::string> kotlin;
+    std::vector<std::string> resources;
+    std::vector<std::string> dex;
+};
+
 struct MkapkConfig {
     // Project Metadata
     std::string project_name;
@@ -46,11 +53,16 @@ struct MkapkConfig {
     // Dependencies
     std::vector<std::string> dependencies;
 
+    // Custom Compilation Flags
+    CompilationFlagsConfig compilation_flags;
+
     // Validation Flag
     bool is_valid = false;
+    std::string validation_error;
 };
 
 namespace MkapkEnv {
+    bool validate_compilation_flags(const CompilationFlagsConfig& flags, std::string& error_out);
     MkapkConfig load_config(const std::filesystem::path& config_path = std::filesystem::current_path() / "config.json");
     
     inline const std::map<std::string, std::string> ARCH_TO_ABI = {

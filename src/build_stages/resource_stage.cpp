@@ -13,7 +13,7 @@
 
 namespace fs = std::filesystem;
 
-Result<void> ResourceStage::execute(const MkapkConfig& /*config*/, PipelineContext& ctx) {
+Result<void> ResourceStage::execute(const MkapkConfig& config, PipelineContext& ctx) {
     fs::path flat_dir = ctx.build_dir / "flat_res";
     fs::create_directories(flat_dir);
 
@@ -87,7 +87,8 @@ Result<void> ResourceStage::execute(const MkapkConfig& /*config*/, PipelineConte
             ctx.build_dir,
             ctx.run_func,
             changed_ptr,
-            lib_res_dirs
+            lib_res_dirs,
+            config.compilation_flags.resources
         );
         if (comp_res.is_err()) return comp_res;
     }

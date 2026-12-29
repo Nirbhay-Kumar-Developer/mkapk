@@ -19,7 +19,8 @@ Result<void> compile_incremental_kotlin(
     RunFunc run_func,
     const std::string& compose_plugin,
     bool is_release,
-    const std::vector<std::string>& classpath_extra)
+    const std::vector<std::string>& classpath_extra,
+    const std::vector<std::string>& extra_flags)
 {
     if (changed_files.empty()) return Result<void>::success();
 
@@ -126,6 +127,10 @@ Result<void> compile_incremental_kotlin(
 
     if (fs::exists(serialization_plugin)) {
         args.push_back("-Xplugin=" + fs::absolute(serialization_plugin).string());
+    }
+
+    if (!extra_flags.empty()) {
+        args.insert(args.end(), extra_flags.begin(), extra_flags.end());
     }
 
     // 9. Write source file paths to an arg-file (@kotlin_sources.txt) to avoid OS ARG_MAX limits

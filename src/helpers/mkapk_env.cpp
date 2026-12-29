@@ -53,6 +53,98 @@ namespace MkapkEnv {
         return false;
     }
 
+    static bool matches_reserved_flag(const std::string& token, const std::string& reserved) {
+        if (token == reserved) {
+            return true;
+        }
+        if (token.size() > reserved.size() && token.rfind(reserved, 0) == 0) {
+            char next = token[reserved.size()];
+            if (next == '=' || next == ':') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool validate_stage_flags(
+        const std::string& stage_name,
+        const std::vector<std::string>& flags,
+        const std::vector<std::string>& reserved_flags,
+        std::string& error_out)
+    {
+        for (const auto& flag : flags) {
+            if (flag.empty() || flag.find_first_not_of(" \t\r\n") == std::string::npos) {
+                error_out = "COMPILATION_FLAGS." + stage_name + " contains an empty or whitespace-only flag.";
+                return false;
+            }
+            if (flag.find('\0') != std::string::npos ||
+                flag.find('\n') != std::string::npos ||
+                flag.find('\r') != std::string::npos) {
+                error_out = "COMPILATION_FLAGS." + stage_name + " contains a flag with invalid control characters.";
+                return false;
+            }
+            if (flag.front() == '@') {
+                error_out = "COMPILATION_FLAGS." + stage_name + " rejects response file flag '" + flag + "'.";
+                return false;
+            }
+            for (const auto& reserved : reserved_flags) {
+                if (matches_reserved_flag(flag, reserved)) {
+                    error_out = "COMPILATION_FLAGS." + stage_name + " rejects internal mkapk flag '" + flag +
+                                "' (conflicts with reserved option '" + reserved + "').";
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    bool validate_compilation_flags(const CompilationFlagsConfig& flags, std::string& error_out) {
+        static const std::vector<std::string> RESERVED_JAVA_FLAGS = {
+            "--release", "-source", "--source", "-target", "--target",
+            "-encoding", "-classpath", "-cp", "--class-path",
+            "-bootclasspath", "--boot-class-path", "-d"
+        };
+        static const std::vector<std::string> RESERVED_KOTLIN_FLAGS = {
+            "-jvm-target", "-no-jdk", "-jdk-home", "-classpath", "-cp", "-d", "-Xplugin"
+        };
+        static const std::vector<std::string> RESERVED_RESOURCE_FLAGS = {
+            "-o", "--output", "--dir"
+        };
+        static const std::vector<std::string> RESERVED_DEX_FLAGS = {
+            "--release", "--debug", "--intermediate", "--min-api",
+            "--lib", "--classpath", "--output", "--pg-conf", "--pg-map-output"
+        };
+
+        return validate_stage_flags("JAVA", flags.java, RESERVED_JAVA_FLAGS, error_out) &&
+               validate_stage_flags("KOTLIN", flags.kotlin, RESERVED_KOTLIN_FLAGS, error_out) &&
+               validate_stage_flags("RESOURCES", flags.resources, RESERVED_RESOURCE_FLAGS, error_out) &&
+               validate_stage_flags("DEX", flags.dex, RESERVED_DEX_FLAGS, error_out);
+    }
+
+    static bool parse_flag_array(
+        const json& parent,
+        const std::string& key,
+        std::vector<std::string>& out,
+        std::string& error_out)
+    {
+        if (!parent.contains(key)) {
+            return true;
+        }
+        const auto& val = parent[key];
+        if (!val.is_array()) {
+            error_out = "COMPILATION_FLAGS." + key + " must be a JSON array of strings.";
+            return false;
+        }
+        for (const auto& entry : val) {
+            if (!entry.is_string()) {
+                error_out = "COMPILATION_FLAGS." + key + " must contain only string entries.";
+                return false;
+            }
+            out.push_back(entry.get<std::string>());
+        }
+        return true;
+    }
+
     MkapkConfig load_config(const fs::path& config_path) {
         MkapkConfig config;
 
@@ -123,9 +215,43 @@ namespace MkapkEnv {
                 }
             }
 
+            if (j.contains("COMPILATION_FLAGS")) {
+                const auto& cf = j["COMPILATION_FLAGS"];
+                if (!cf.is_object()) {
+                    config.validation_error = "COMPILATION_FLAGS must be a JSON object.";
+                    UI::error("Invalid COMPILATION_FLAGS configuration.", config.validation_error);
+                    config.is_valid = false;
+                    return config;
+                }
+
+                static const std::set<std::string> allowed_keys = {"JAVA", "KOTLIN", "RESOURCES", "DEX"};
+                for (auto it = cf.begin(); it != cf.end(); ++it) {
+                    if (!allowed_keys.count(it.key())) {
+                        config.validation_error = "Unknown key '" + it.key() + "' in COMPILATION_FLAGS. "
+                                                  "Allowed keys: JAVA, KOTLIN, RESOURCES, DEX.";
+                        UI::error("Invalid COMPILATION_FLAGS configuration.", config.validation_error);
+                        config.is_valid = false;
+                        return config;
+                    }
+                }
+
+                std::string flag_err;
+                if (!parse_flag_array(cf, "JAVA", config.compilation_flags.java, flag_err) ||
+                    !parse_flag_array(cf, "KOTLIN", config.compilation_flags.kotlin, flag_err) ||
+                    !parse_flag_array(cf, "RESOURCES", config.compilation_flags.resources, flag_err) ||
+                    !parse_flag_array(cf, "DEX", config.compilation_flags.dex, flag_err) ||
+                    !validate_compilation_flags(config.compilation_flags, flag_err)) {
+                    config.validation_error = flag_err;
+                    UI::error("Invalid COMPILATION_FLAGS configuration.", flag_err);
+                    config.is_valid = false;
+                    return config;
+                }
+            }
+
             config.is_valid = true;
 
         } catch (const json::parse_error& e) {
+            config.validation_error = e.what();
             UI::error("Parsing failure: Configuration JSON structure is malformed.", e.what());
             config.is_valid = false;
         }

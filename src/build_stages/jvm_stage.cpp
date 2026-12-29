@@ -135,7 +135,8 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
                 unified_dex_targets,
                 extra_jvm_classpaths,
                 ctx.run_func,
-                config.min_sdk
+                config.min_sdk,
+                config.compilation_flags.dex
             );
             if (d8_inc_res.is_err()) return d8_inc_res;
         }
@@ -173,9 +174,12 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
                     "--intermediate",
                     "--min-api", min_api_val,
                     "--lib", fs::absolute(ctx.android_jar).string(),
-                    "--output", temp_libs_dex_dir.string(),
-                    "@" + libs_list_file.string()
+                    "--output", temp_libs_dex_dir.string()
                 };
+                if (!config.compilation_flags.dex.empty()) {
+                    d8_batch_args.insert(d8_batch_args.end(), config.compilation_flags.dex.begin(), config.compilation_flags.dex.end());
+                }
+                d8_batch_args.push_back("@" + libs_list_file.string());
 
                 auto d8_batch_res = ctx.run_func(d8_batch_args, "Failed batch compilation of dependency JARs into DEX.");
                 if (d8_batch_res.is_err()) {
@@ -209,7 +213,8 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
         ctx.build_dir, 
         dex_cache, 
         ctx.run_func,
-        config.min_sdk);
+        config.min_sdk,
+        config.compilation_flags.dex);
         
         if (d8_merge_res.is_err()) 
         return d8_merge_res;
