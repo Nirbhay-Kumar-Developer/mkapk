@@ -29,7 +29,8 @@ Result<void> compile_resources(
     const fs::path& bin_dir,
     RunFunc run_func,
     const std::vector<fs::path>* changed_res_files,
-    const std::vector<fs::path>& extra_dependency_res_dirs)
+    const std::vector<fs::path>& extra_dependency_res_dirs,
+    const std::vector<std::string>& extra_flags)
 {
     fs::path flat_dir = bin_dir / "flat_res";
     fs::create_directories(flat_dir);
@@ -47,13 +48,16 @@ Result<void> compile_resources(
         if (changed_res_files == nullptr) {
             UI::stage(UI::Msg::STAGE_RES, "Compiling resources");
 
+            std::vector<std::string> args = {
+                AAPT2, "compile",
+                "--dir", fs::absolute(res_dir).string(),
+                "-o", fs::absolute(flat_dir).string()
+            };
+            args.insert(args.end(), extra_flags.begin(), extra_flags.end());
+
             jobs.push_back({
                 "",
-                {
-                    AAPT2, "compile",
-                    "--dir", fs::absolute(res_dir).string(),
-                    "-o", fs::absolute(flat_dir).string()
-                },
+                std::move(args),
                 "Full resource compilation failed"
             });
         }
@@ -64,6 +68,7 @@ Result<void> compile_resources(
                 AAPT2, "compile",
                 "-o", fs::absolute(flat_dir).string()
             };
+            args.insert(args.end(), extra_flags.begin(), extra_flags.end());
 
             for (const auto& f : *changed_res_files) {
                 args.push_back(fs::absolute(f).string());
@@ -91,13 +96,16 @@ Result<void> compile_resources(
                 fs::path lib_out_arc = flat_dir / (lib_name + "_" + lib_version + ".flata");
 
                 if (!fs::exists(lib_out_arc)) {
+                    std::vector<std::string> args = {
+                        AAPT2, "compile",
+                        "--dir", fs::absolute(extra_res).string(),
+                        "-o", fs::absolute(lib_out_arc).string()
+                    };
+                    args.insert(args.end(), extra_flags.begin(), extra_flags.end());
+
                     jobs.push_back({
                         "[+] Compiling library resources: " + lib_name,
-                        {
-                            AAPT2, "compile",
-                            "--dir", fs::absolute(extra_res).string(),
-                            "-o", fs::absolute(lib_out_arc).string()
-                        },
+                        std::move(args),
                         "Failed compilation of external dependency resource directory tree: " + extra_res.string()
                     });
                 }

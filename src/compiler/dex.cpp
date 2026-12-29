@@ -52,7 +52,8 @@ Result<void> run_incremental_dex(
     const std::vector<fs::path>& files_to_dex,
     const std::vector<fs::path>& extra_jvm_classpaths,
     RunFunc run,
-    const std::string& min_sdk)
+    const std::string& min_sdk,
+    const std::vector<std::string>& extra_flags)
 {
     if (files_to_dex.empty()) return Result<void>::success();
 
@@ -184,6 +185,10 @@ Result<void> run_incremental_dex(
                 d8_args.push_back(fs::absolute(jar).string());
             }
 
+            if (!extra_flags.empty()) {
+                d8_args.insert(d8_args.end(), extra_flags.begin(), extra_flags.end());
+            }
+
             for (const auto& cls : family_classes) {
                 d8_args.push_back(cls);
             }
@@ -238,9 +243,12 @@ Result<void> run_incremental_dex(
             "--intermediate",
             "--min-api", min_api_val,
             "--lib", fs::absolute(android_jar).string(),
-            "--output", fs::absolute(temp_gen_dir).string(),
-            "@" + fs::absolute(gen_list_file).string()
+            "--output", fs::absolute(temp_gen_dir).string()
         };
+        if (!extra_flags.empty()) {
+            d8_gen_args.insert(d8_gen_args.end(), extra_flags.begin(), extra_flags.end());
+        }
+        d8_gen_args.push_back("@" + fs::absolute(gen_list_file).string());
 
         auto res = run(d8_gen_args, "Batch D8 compilation failed for generated R classes");
         fs::remove(gen_list_file);
@@ -329,6 +337,10 @@ Result<void> run_dex_r8(
     if (fs::exists(annotations_jar)) {
         args.push_back("--lib");
         args.push_back(fs::absolute(annotations_jar).string());
+    }
+
+    if (!config.compilation_flags.dex.empty()) {
+        args.insert(args.end(), config.compilation_flags.dex.begin(), config.compilation_flags.dex.end());
     }
 
     // 2. Baseline fallback rules + Optional -dontobfuscate directive
@@ -535,7 +547,8 @@ Result<void> run_dex_d8(
     const fs::path& bin_dir,
     const fs::path& dex_cache,
     RunFunc run_func,
-    const std::string& min_sdk)
+    const std::string& min_sdk,
+    const std::vector<std::string>& extra_flags)
 {
     fs::path bin_dir_path = fs::absolute(bin_dir);
     std::vector<std::string> inputs;
@@ -566,6 +579,10 @@ Result<void> run_dex_d8(
         "--lib", fs::absolute(android_jar).string(),
         "--output", bin_dir_path.string()
     };
+
+    if (!extra_flags.empty()) {
+        args.insert(args.end(), extra_flags.begin(), extra_flags.end());
+    }
 
     // Prevent ARG_MAX overflow during intermediate DEX merge
     fs::path merge_list_file = bin_dir_path / "d8_inputs.txt";

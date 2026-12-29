@@ -92,7 +92,8 @@ Result<void> compile_incremental_kotlin(
     RunFunc run_func,
     const std::string& compose_plugin = "",
     bool is_release = false,
-    const std::vector<std::string>& classpath_extra = {}
+    const std::vector<std::string>& classpath_extra = {},
+    const std::vector<std::string>& extra_flags = {}
 );
 
 // Resources
@@ -102,7 +103,8 @@ Result<void> compile_resources(
     const fs::path& bin_dir,
     RunFunc run_func,
     const std::vector<fs::path>* changed_res_files = nullptr,
-    const std::vector<fs::path>& extra_dependency_res_dirs = {}
+    const std::vector<fs::path>& extra_dependency_res_dirs = {},
+    const std::vector<std::string>& extra_flags = {}
 );
 
 Result<void> link_manifest(
@@ -152,7 +154,8 @@ Result<void> run_dex_d8(
     const fs::path& bin_dir,
     const fs::path& dex_cache,
     RunFunc run_func,
-    const std::string& min_sdk
+    const std::string& min_sdk,
+    const std::vector<std::string>& extra_flags = {}
 );
 
 Result<void> run_incremental_dex(
@@ -164,7 +167,8 @@ Result<void> run_incremental_dex(
     const std::vector<fs::path>& files_to_dex,
     const std::vector<fs::path>& extra_jvm_classpaths,
     RunFunc run,
-    const std::string& min_sdk
+    const std::string& min_sdk,
+    const std::vector<std::string>& extra_flags = {}
 );
 
 // Packaging

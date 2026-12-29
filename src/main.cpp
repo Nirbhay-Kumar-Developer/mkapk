@@ -121,7 +121,9 @@ int main(int argc, char* argv[]) {
             // LOAD CONFIGURATION STRUCT
             MkapkConfig config = MkapkEnv::load_config();
             if (!config.is_valid) {
-                UI::error(UI::Msg::CONFIG_MISSING);
+                if (config.validation_error.empty()) {
+                    UI::error(UI::Msg::CONFIG_MISSING);
+                }
                 std::cerr.rdbuf(old_cerr_buf);
                 return 1;
             }

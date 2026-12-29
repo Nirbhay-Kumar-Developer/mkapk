@@ -219,7 +219,8 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
             run,
             compose_plug,
             is_release,
-            classpath_extra_strs
+            classpath_extra_strs,
+            config.compilation_flags.kotlin
         );
         if (kot_res.is_err()) {
             return Result<std::pair<fs::path, fs::path>>::error(kot_res.get_error());
@@ -244,7 +245,7 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
         UI::stage(UI::Msg::STAGE_JAVA, std::to_string(changed_files["java"].size()) + " modified file(s)");
         auto java_res = compile_incremental_java(
             java_ver,
-            {},
+            config.compilation_flags.java,
             fs::absolute(android_jar),
             java_out,
             changed_files["java"],
