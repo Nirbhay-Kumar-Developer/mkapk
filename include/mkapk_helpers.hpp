@@ -42,7 +42,8 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
     bool do_res,
     RunFunc run,
     const std::vector<fs::path>& extra_jvm_classpaths = {},
-    bool is_release = false
+    bool is_release = false,
+    const std::vector<fs::path>& compose_plugin_jars = {}
 );
 
 Result<void> smart_run(const std::vector<std::string>& args, const std::string& err_msg);

@@ -145,6 +145,63 @@ namespace MkapkEnv {
         return true;
     }
 
+    std::string detect_kotlin_version() {
+        std::vector<fs::path> candidates;
+        if (const char* kotlin_home = std::getenv("KOTLIN_HOME"); kotlin_home && *kotlin_home) {
+            candidates.push_back(fs::path(kotlin_home) / "build.txt");
+        }
+        if (const char* prefix_env = std::getenv("PREFIX"); prefix_env && *prefix_env) {
+            candidates.push_back(fs::path(prefix_env) / "opt/kotlin/build.txt");
+        }
+        candidates.push_back("/data/data/com.termux/files/usr/opt/kotlin/build.txt");
+
+        for (const auto& build_txt : candidates) {
+            if (!fs::exists(build_txt)) continue;
+            std::ifstream in(build_txt);
+            std::string version;
+            if (!std::getline(in, version)) continue;
+
+            // Trim whitespace
+            size_t start = version.find_first_not_of(" \t\r\n");
+            size_t end = version.find_last_not_of(" \t\r\n");
+            if (start == std::string::npos) continue;
+            version = version.substr(start, end - start + 1);
+
+            // Strip Kotlin distribution suffix (e.g. "2.1.0-release-394" -> "2.1.0")
+            size_t release_pos = version.find("-release-");
+            if (release_pos != std::string::npos) {
+                version = version.substr(0, release_pos);
+            }
+            if (!version.empty()) {
+                return version;
+            }
+        }
+        return "";
+    }
+
+    std::string get_compose_compiler_coordinate() {
+        std::string kt_ver = detect_kotlin_version();
+        if (kt_ver.empty()) {
+            return "";
+        }
+
+        int major = 0;
+        size_t dot = kt_ver.find('.');
+        try {
+            major = std::stoi(dot == std::string::npos ? kt_ver : kt_ver.substr(0, dot));
+        } catch (...) {
+            return "";
+        }
+
+        // Kotlin 2.0+ ships the Compose compiler plugin as org.jetbrains.kotlin:kotlin-compose-compiler-plugin
+        // (non-embeddable artifact matches standalone kotlin-compiler.jar launched by KotlinHandler)
+        if (major >= 2) {
+            return "org.jetbrains.kotlin:kotlin-compose-compiler-plugin:jar:" + kt_ver;
+        }
+        // Kotlin 1.x fallback
+        return "androidx.compose.compiler:compiler:jar:1.5.15";
+    }
+
     MkapkConfig load_config(const fs::path& config_path) {
         MkapkConfig config;
 
@@ -177,7 +234,18 @@ namespace MkapkEnv {
             config.target_sdk     = j.value("TARGET_SDK", "36");
             config.min_sdk        = j.value("MIN_SDK","21");
             config.java_version   = j.value("JAVA_VERSION", "17");
-            config.compose_plugin = j.value("COMPOSE_PLUGIN", "");
+            if (j.contains("COMPOSE_PLUGIN")) {
+                UI::warn("Legacy 'COMPOSE_PLUGIN' field in config.json is deprecated and ignored. Use 'COMPOSE_ENABLED': true instead.");
+            }
+            if (j.contains("COMPOSE_ENABLED")) {
+                if (!j["COMPOSE_ENABLED"].is_boolean()) {
+                    config.validation_error = "COMPOSE_ENABLED must be a boolean (true or false).";
+                    UI::error("Invalid COMPOSE_ENABLED configuration.", config.validation_error);
+                    config.is_valid = false;
+                    return config;
+                }
+                config.compose_enabled = j["COMPOSE_ENABLED"].get<bool>();
+            }
             config.proguard_rules = j.value("PROGUARD_RULES", "proguard-rules.pro");
 
             config.keystore       = j.value("KEYSTORE", "");

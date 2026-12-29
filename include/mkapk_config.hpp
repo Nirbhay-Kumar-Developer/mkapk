@@ -38,7 +38,7 @@ struct MkapkConfig {
     std::string target_sdk;
     std::string min_sdk;
     std::string java_version;
-    std::string compose_plugin;
+    bool compose_enabled = false;
     std::string proguard_rules;
     
     // NDK
@@ -63,6 +63,8 @@ struct MkapkConfig {
 
 namespace MkapkEnv {
     bool validate_compilation_flags(const CompilationFlagsConfig& flags, std::string& error_out);
+    std::string detect_kotlin_version();
+    std::string get_compose_compiler_coordinate();
     MkapkConfig load_config(const std::filesystem::path& config_path = std::filesystem::current_path() / "config.json");
     
     inline const std::map<std::string, std::string> ARCH_TO_ABI = {

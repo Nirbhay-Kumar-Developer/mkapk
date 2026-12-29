@@ -58,7 +58,8 @@ Result<void> JvmStage::execute(const MkapkConfig& config, PipelineContext& ctx) 
             (ctx.diff.res_changed || ctx.diff.config_changed || ctx.force_all),
             ctx.run_func,
             extra_jvm_classpaths,
-            ctx.is_release
+            ctx.is_release,
+            ctx.compose_plugin_jars
         );
 
         if (logic_res.is_err()) {

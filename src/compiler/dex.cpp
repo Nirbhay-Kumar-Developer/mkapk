@@ -66,6 +66,7 @@ Result<void> run_incremental_dex(
     std::vector<std::string> batched_gen_classes;
     std::set<std::string> seen_gen_families;
     std::set<std::string> seen_app_families;
+    std::set<std::string> dexed_class_files;
 
     for (const auto& src_file : files_to_dex) {
         fs::path abs_file = fs::absolute(src_file);
@@ -99,14 +100,19 @@ Result<void> run_incremental_dex(
         // Recognize R/Manifest classes even when passed as .class paths from java_out
         bool is_gen_family = is_gen || fs::exists(abs_gen_path / rel_path.parent_path() / (base_name + ".java"));
 
-        // Helper to match classes belonging to this family (including Kotlin *Kt classes)
+        // Match classes belonging to this family.
+        // Only pull in *Kt façade classes when invoked for a .kt source file (not a .class file),
+        // so MainActivity.class and MainActivityKt.class stay strictly separate families.
+        bool include_kt_facade = (!is_class_out && abs_file.extension() == ".kt");
         auto is_member_of_family = [&](const std::string& filename) {
             if (filename == base_name + ".class" || filename.rfind(base_name + "$", 0) == 0) {
                 return true;
             }
-            std::string kt_name = base_name + "Kt";
-            if (filename == kt_name + ".class" || filename.rfind(kt_name + "$", 0) == 0) {
-                return true;
+            if (include_kt_facade) {
+                std::string kt_name = base_name + "Kt";
+                if (filename == kt_name + ".class" || filename.rfind(kt_name + "$", 0) == 0) {
+                    return true;
+                }
             }
             if (!canonical_base.empty() && canonical_base != base_name) {
                 if (filename == canonical_base + ".class" || filename.rfind(canonical_base + "$", 0) == 0) {
@@ -141,7 +147,10 @@ Result<void> run_incremental_dex(
             for (const auto& entry : fs::directory_iterator(class_dir)) {
                 std::string filename = entry.path().filename().string();
                 if (is_member_of_family(filename)) {
-                    family_classes.push_back(fs::absolute(entry.path()).string());
+                    std::string abs_cls = fs::absolute(entry.path()).string();
+                    if (dexed_class_files.insert(abs_cls).second) {
+                        family_classes.push_back(std::move(abs_cls));
+                    }
                 }
             }
         }
@@ -155,7 +164,7 @@ Result<void> run_incremental_dex(
                 if (entry.is_regular_file() && entry.path().extension() == ".dex") {
                     std::string stem = entry.path().stem().string();
                     bool is_stale = (stem == base_name || stem.rfind(base_name + "_", 0) == 0 ||
-                                     stem == (base_name + "Kt") || stem.rfind(base_name + "Kt_", 0) == 0);
+                                     (include_kt_facade && (stem == (base_name + "Kt") || stem.rfind(base_name + "Kt_", 0) == 0)));
                     if (!canonical_base.empty() && canonical_base != base_name) {
                         if (stem == canonical_base || stem.rfind(canonical_base + "_", 0) == 0) {
                             is_stale = true;

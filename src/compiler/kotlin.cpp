@@ -17,7 +17,7 @@ Result<void> compile_incremental_kotlin(
     const fs::path& classes_dir,
     const std::vector<fs::path>& changed_files,
     RunFunc run_func,
-    const std::string& compose_plugin,
+    const std::vector<fs::path>& compose_plugin_jars,
     bool is_release,
     const std::vector<std::string>& classpath_extra,
     const std::vector<std::string>& extra_flags)
@@ -89,12 +89,26 @@ Result<void> compile_incremental_kotlin(
     }
 
     // 7. Jetpack Compose Compiler Plugin Integration
-    if (!compose_plugin.empty()) {
-        fs::path plugin_path = fs::path(compose_plugin);
-        if (fs::exists(plugin_path)) {
-            args.push_back("-Xplugin=" + fs::absolute(plugin_path).string());
-            args.push_back("-P");
-            args.push_back("plugin:androidx.compose.compiler.plugins.kotlin:suppressKotlinVersionCompatibilityCheck=true");
+    if (!compose_plugin_jars.empty()) {
+        std::string plugin_cp;
+        bool is_legacy_androidx_compiler = false;
+        for (const auto& jar : compose_plugin_jars) {
+            if (fs::exists(jar)) {
+                std::string abs_jar = fs::absolute(jar).string();
+                if (abs_jar.find("androidx/compose/compiler") != std::string::npos ||
+                    abs_jar.find("androidx.compose.compiler") != std::string::npos) {
+                    is_legacy_androidx_compiler = true;
+                }
+                if (!plugin_cp.empty()) plugin_cp += ",";
+                plugin_cp += abs_jar;
+            }
+        }
+        if (!plugin_cp.empty()) {
+            args.push_back("-Xplugin=" + plugin_cp);
+            if (is_legacy_androidx_compiler) {
+                args.push_back("-P");
+                args.push_back("plugin:androidx.compose.compiler.plugins.kotlin:suppressKotlinVersionCompatibilityCheck=true");
+            }
         }
     }
 

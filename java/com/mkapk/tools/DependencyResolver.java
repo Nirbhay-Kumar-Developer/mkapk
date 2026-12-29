@@ -71,7 +71,23 @@ public class DependencyResolver implements ToolHandler {
         }
 
         public String getGaKey() {
-            return groupId + ":" + artifactId;
+            // Use the actual resolved artifact directory (<group>/<artifactId>/<version>/<file>)
+            // so KMP fallback resolutions (e.g. annotation -> annotation-jvm) mediate against direct -jvm deps.
+            if (relativePath != null && !relativePath.isEmpty()) {
+                String normalized = relativePath.replace('\\', '/');
+                String[] parts = normalized.split("/");
+                if (parts.length >= 3) {
+                    String resolvedId = parts[parts.length - 3];
+                    if (resolvedId.endsWith("-jvm")) {
+                        resolvedId = resolvedId.substring(0, resolvedId.length() - 4);
+                    }
+                    return groupId + ":" + resolvedId;
+                }
+            }
+            String canonicalId = artifactId.endsWith("-jvm")
+                    ? artifactId.substring(0, artifactId.length() - 4)
+                    : artifactId;
+            return groupId + ":" + canonicalId;
         }
 
         public String getGavKey() {
@@ -477,9 +493,14 @@ public class DependencyResolver implements ToolHandler {
                 if (resolvedFile != null && resolvedFile.exists()) {
                     String relPath = cacheDir.toPath().relativize(resolvedFile.toPath()).toString().replace('\\', '/');
                     String ext = resolvedFile.getName().endsWith(".aar") ? "aar" : "jar";
+                    String resolvedArtifactId = art.getArtifactId();
+                    String[] relParts = relPath.split("/");
+                    if (relParts.length >= 3) {
+                        resolvedArtifactId = relParts[relParts.length - 3];
+                    }
                     resolvedNodeMap.put(gavKey, new GraphNode(
                             art.getGroupId(),
-                            art.getArtifactId(),
+                            resolvedArtifactId,
                             art.getVersion(),
                             ext,
                             relPath,
@@ -536,7 +557,8 @@ public class DependencyResolver implements ToolHandler {
                 try {
                     Version currentVersion = versionScheme.parseVersion(currentBest.version);
                     Version candidateVersion = versionScheme.parseVersion(node.version);
-                    if (candidateVersion.compareTo(currentVersion) > 0) {
+                    int cmp = candidateVersion.compareTo(currentVersion);
+                    if (cmp > 0 || (cmp == 0 && node.relativePath.contains("-jvm/") && !currentBest.relativePath.contains("-jvm/"))) {
                         mediatedNodes.put(gaKey, node);
                     }
                 } catch (Exception ignored) {}
@@ -561,11 +583,28 @@ public class DependencyResolver implements ToolHandler {
         // 7. EMIT IPC OUTPUT
 
         StringBuilder sb = new StringBuilder("MKAPK_RESOLVED");
-        for (File f : finalArtifacts.values()) {
+        for (Map.Entry<String, File> entry : finalArtifacts.entrySet()) {
+            String gaKey = entry.getKey();
+            File f = entry.getValue();
             String name = f.getName();
             // Drop legacy split Kotlin stdlib artifacts
             if (name.contains("kotlin-stdlib-jdk7") || name.contains("kotlin-stdlib-jdk8")) {
                 continue;
+            }
+            // Drop older folded -ktx JARs (e.g. collection-ktx-1.2.0.jar) when a newer base JAR
+            // (e.g. collection-jvm-1.4.4.jar) is already present in the resolved graph.
+            if (gaKey.endsWith("-ktx") && name.endsWith(".jar")) {
+                String baseKey = gaKey.substring(0, gaKey.length() - 4);
+                File baseFile = finalArtifacts.get(baseKey);
+                GraphNode ktxNode = mediatedNodes.get(gaKey);
+                GraphNode baseNode = mediatedNodes.get(baseKey);
+                if (baseFile != null && baseFile.getName().endsWith(".jar") && ktxNode != null && baseNode != null) {
+                    try {
+                        if (versionScheme.parseVersion(baseNode.version).compareTo(versionScheme.parseVersion(ktxNode.version)) > 0) {
+                            continue;
+                        }
+                    } catch (Exception ignored) {}
+                }
             }
 
             sb.append("|").append(f.getAbsolutePath());
