@@ -18,6 +18,81 @@ namespace fs = std::filesystem;
 
 Result<void> DependencyStage::execute(const MkapkConfig& config, PipelineContext& ctx) {
     ctx.active_manifest_path = ctx.manifest_path;
+    ctx.compose_plugin_jars.clear();
+
+    // Resolve Jetpack Compose compiler plugin & its Maven dependencies separately from app runtime deps
+    fs::path compose_hash_file = ctx.build_dir / ".hashes" / "compose.hash";
+    fs::path compose_manifest_file = ctx.build_dir / "compose_plugin.txt";
+    if (config.compose_enabled) {
+        std::string compose_coord = MkapkEnv::get_compose_compiler_coordinate();
+        if (compose_coord.empty()) {
+            return Result<void>::error("COMPOSE_ENABLED is true, but Kotlin compiler version could not be detected.");
+        }
+
+        fs::create_directories(compose_hash_file.parent_path());
+        std::string cached_compose_coord;
+        if (fs::exists(compose_hash_file)) {
+            std::ifstream chf(compose_hash_file);
+            std::getline(chf, cached_compose_coord);
+            if (!cached_compose_coord.empty() && cached_compose_coord.back() == '\r') {
+                cached_compose_coord.pop_back();
+            }
+        }
+
+        std::vector<fs::path> cached_plugin_jars;
+        bool missing_plugin_jar = false;
+        if (fs::exists(compose_manifest_file)) {
+            std::ifstream cmf(compose_manifest_file);
+            std::string line;
+            while (std::getline(cmf, line)) {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty()) continue;
+                fs::path jar_path(line);
+                if (!fs::exists(jar_path)) {
+                    missing_plugin_jar = true;
+                }
+                cached_plugin_jars.push_back(jar_path);
+            }
+        } else {
+            missing_plugin_jar = true;
+        }
+
+        if (cached_compose_coord != compose_coord || cached_plugin_jars.empty() || missing_plugin_jar || ctx.force_all) {
+            UI::stage("Resolver", "Resolving Jetpack Compose compiler plugin (" + compose_coord + ")...");
+            auto resolved_compose = MkapkResolver::resolve_dependencies({compose_coord}, config);
+            if (resolved_compose.empty()) {
+                return Result<void>::error("Failed to resolve Jetpack Compose compiler plugin from Maven: " + compose_coord);
+            }
+
+            std::sort(resolved_compose.begin(), resolved_compose.end());
+            resolved_compose.erase(std::unique(resolved_compose.begin(), resolved_compose.end()), resolved_compose.end());
+
+            std::ofstream cmf(compose_manifest_file);
+            for (const auto& artifact : resolved_compose) {
+                fs::path p(artifact);
+                if (p.extension() == ".jar" && fs::exists(p)) {
+                    ctx.compose_plugin_jars.push_back(p);
+                    if (cmf.is_open()) cmf << artifact << "\n";
+                }
+            }
+            cmf.close();
+
+            if (ctx.compose_plugin_jars.empty()) {
+                fs::remove(compose_manifest_file);
+                return Result<void>::error("Resolved Jetpack Compose artifacts contained no valid JAR files: " + compose_coord);
+            }
+
+            std::ofstream chf(compose_hash_file);
+            if (chf.is_open()) {
+                chf << compose_coord << "\n";
+            }
+        } else {
+            ctx.compose_plugin_jars = std::move(cached_plugin_jars);
+        }
+    } else {
+        fs::remove(compose_manifest_file);
+        fs::remove(compose_hash_file);
+    }
 
     if (config.dependencies.empty()) {
         fs::remove(ctx.build_dir / "dependencies.txt");

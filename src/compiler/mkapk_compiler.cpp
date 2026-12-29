@@ -153,7 +153,8 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
     bool do_res,
     RunFunc run,
     const std::vector<fs::path>& extra_jvm_classpaths,
-    bool is_release)
+    bool is_release,
+    const std::vector<fs::path>& compose_plugin_jars)
 {
     fs::path java_out = fs::absolute(bin_dir / "classes" / "java_classes");
     fs::path dex_cache = fs::absolute(bin_dir / "dex_cache");
@@ -206,10 +207,8 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
     if (changed_files.find("kotlin") != changed_files.end() && !changed_files["kotlin"].empty()) {
         purge_stale_classes_for_sources(changed_files["kotlin"], abs_src_dir, gen_src, java_out);
 
-        std::string compose_plug = config.compose_plugin;
         std::vector<fs::path> joint_sources = changed_files["kotlin"];
         joint_sources.insert(joint_sources.end(), unified_java_sources.begin(), unified_java_sources.end());
-
 
         auto kot_res = compile_incremental_kotlin(
             tools["kotlinc"],
@@ -217,7 +216,7 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
             java_out,
             joint_sources,
             run,
-            compose_plug,
+            compose_plugin_jars,
             is_release,
             classpath_extra_strs,
             config.compilation_flags.kotlin

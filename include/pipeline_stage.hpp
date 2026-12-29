@@ -27,6 +27,7 @@ struct PipelineContext {
     RunFunc run_func;
 
     std::vector<std::string> all_resolved_artifacts;
+    std::vector<std::filesystem::path> compose_plugin_jars;
     std::filesystem::path active_manifest_path;
     BuildResults diff;
     std::map<std::string, std::string> new_state;

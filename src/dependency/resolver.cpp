@@ -35,7 +35,27 @@ struct GraphNode {
     fs::path file_path;
 
     std::string ga_key() const {
-        return group_id + ":" + artifact_id;
+        // Use the actual resolved artifact directory (<group>/<artifactId>/<version>/<file>)
+        // so KMP fallback resolutions (e.g. annotation -> annotation-jvm) mediate against direct -jvm deps.
+        if (!relative_path.empty()) {
+            fs::path rel(relative_path);
+            fs::path ver_dir = rel.parent_path();
+            fs::path art_dir = ver_dir.parent_path();
+            if (!art_dir.empty() && art_dir.has_filename()) {
+                std::string resolved_art_id = art_dir.filename().string();
+                if (!resolved_art_id.empty() && resolved_art_id != "." && resolved_art_id != "..") {
+                    if (resolved_art_id.size() > 4 && resolved_art_id.compare(resolved_art_id.size() - 4, 4, "-jvm") == 0) {
+                        resolved_art_id.erase(resolved_art_id.size() - 4);
+                    }
+                    return group_id + ":" + resolved_art_id;
+                }
+            }
+        }
+        std::string canonical_id = artifact_id;
+        if (canonical_id.size() > 4 && canonical_id.compare(canonical_id.size() - 4, 4, "-jvm") == 0) {
+            canonical_id.erase(canonical_id.size() - 4);
+        }
+        return group_id + ":" + canonical_id;
     }
 };
 
@@ -350,7 +370,8 @@ std::vector<std::string> resolve_dependencies(const std::vector<std::string>& co
             if (it == best_nodes.end()) {
                 best_nodes[key] = node;
             } else {
-                if (compare_versions(node.version, it->second.version) > 0) {
+                int cmp = compare_versions(node.version, it->second.version);
+                if (cmp > 0 || (cmp == 0 && node.relative_path.find("-jvm/") != std::string::npos && it->second.relative_path.find("-jvm/") == std::string::npos)) {
                     it->second = node;
                 }
             }
@@ -362,6 +383,16 @@ std::vector<std::string> resolve_dependencies(const std::vector<std::string>& co
             if (fname.find("kotlin-stdlib-jdk7") != std::string::npos ||
                 fname.find("kotlin-stdlib-jdk8") != std::string::npos) {
                 continue;
+            }
+            // Drop older folded -ktx JARs (e.g. collection-ktx-1.2.0.jar) when a newer base JAR
+            // (e.g. collection-jvm-1.4.4.jar) is already present in the resolved graph.
+            if (ga.size() > 4 && ga.compare(ga.size() - 4, 4, "-ktx") == 0 && node.extension == "jar") {
+                std::string base_key = ga.substr(0, ga.size() - 4);
+                auto base_it = best_nodes.find(base_key);
+                if (base_it != best_nodes.end() && base_it->second.extension == "jar" &&
+                    compare_versions(base_it->second.version, node.version) > 0) {
+                    continue;
+                }
             }
 
             if (fs::exists(node.file_path)) {

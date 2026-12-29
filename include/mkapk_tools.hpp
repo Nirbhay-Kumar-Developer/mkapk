@@ -90,7 +90,7 @@ Result<void> compile_incremental_kotlin(
     const fs::path& classes_dir,
     const std::vector<fs::path>& changed_files,
     RunFunc run_func,
-    const std::string& compose_plugin = "",
+    const std::vector<fs::path>& compose_plugin_jars = {},
     bool is_release = false,
     const std::vector<std::string>& classpath_extra = {},
     const std::vector<std::string>& extra_flags = {}
