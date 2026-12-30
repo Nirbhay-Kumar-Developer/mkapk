@@ -133,8 +133,54 @@
   "SDK_ROOT": "/path/to/android-sdk",
   "TARGET_SDK": "34"
 }</code></pre>
-                <p>Verify the path exists:</p>
+                <p>In v0.4.0, mkapk automatically attempts a fallback installation of <code>android.jar</code> via <code>sdkmanager</code>. If that fails (e.g., offline), verify the path exists:</p>
                 <pre><code>ls ~/android-sdk/platforms/android-34/android.jar</code></pre>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <div class="faq-question">
+                <span><strong>Error:</strong> "COMPOSE_PLUGIN deprecated" or invalid <code>COMPOSE_ENABLED</code></span>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            <div class="faq-answer">
+                <p><strong>Cause:</strong> Using the removed <code>COMPOSE_PLUGIN</code> string field or passing a non-boolean value for <code>COMPOSE_ENABLED</code>.</p>
+                <p><strong>Solution:</strong> Use a boolean in <code>config.json</code>:</p>
+                <pre><code>{
+  "COMPOSE_ENABLED": true
+}</code></pre>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <div class="faq-question">
+                <span><strong>Error:</strong> <code>COMPILATION_FLAGS</code> validation failure</span>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            <div class="faq-answer">
+                <p><strong>Cause:</strong> Unknown key in <code>COMPILATION_FLAGS</code>, non-array values, or a reserved/unsafe compiler flag.</p>
+                <p><strong>Solution:</strong> Only use the four allowed array-of-string keys: <code>JAVA</code>, <code>KOTLIN</code>, <code>RESOURCES</code>, and <code>DEX</code>, and remove reserved or unsafe options.</p>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <div class="faq-question">
+                <span><strong>Error:</strong> <code>mkapk install</code> or <code>mkapk uninstall</code> not found</span>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            <div class="faq-answer">
+                <p><strong>Cause:</strong> The experimental Plugin Manager commands were temporarily removed in v0.4.0.</p>
+                <p><strong>Solution:</strong> They will be re-added in the next release. Use <code>DEPENDENCIES</code> in <code>config.json</code> for Maven/AAR libraries.</p>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <div class="faq-question">
+                <span><strong>Issue:</strong> AndResGuard config not picked up during release build</span>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            <div class="faq-answer">
+                <p><strong>Solution:</strong> In v0.4.0, mkapk fixes the AndResGuard tool path and obfuscation caching, and checks both <code>andresguard-config.xml</code> and <code>andresguard.xml</code> as a fallback. Ensure one of those files is present in your project root.</p>
             </div>
         </div>        
 

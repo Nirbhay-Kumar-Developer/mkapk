@@ -6,7 +6,7 @@
     <title>Quick Start Guide - mkapk</title>
     <link rel="stylesheet" href="../css/style.css">
     <link rel="stylesheet" href="../css/responsive.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.js">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 </head>
 <body>
     <!-- Navigation -->
@@ -122,10 +122,14 @@
   "MANIFEST": "./src/main/AndroidManifest.xml",
   "SDK_ROOT": "~/android-sdk",
   "TARGET_SDK": "34",
+  "MIN_SDK": "21",
   "JAVA_VERSION": "17",
+  "COMPOSE_ENABLED": false,
   "KEYSTORE": "~/.android/debug.keystore",
   "KEYSTORE_ALIAS": "androiddebugkey",
-  "NDK_BIN": "~/android-ndk/toolchains/llvm/prebuilt/linux-aarch64/bin"
+  "NDK_BIN": "~/android-ndk/toolchains/llvm/prebuilt/linux-aarch64/bin",
+  "DEPENDENCIES": [],
+  "COMPILATION_FLAGS": {}
 }</code></pre>
 
         <div class="alert alert-warning">
@@ -197,7 +201,7 @@ public class MainActivity extends Activity {
         <p>Install the APK on your device using adb or direct installation:</p>
 
         <div class="command-box">
-            <span class="prompt">$</span> adb install bin/MyApp.debug.apk
+            <span class="prompt">$</span> adb install bin/debug/MyApp-arm64.debug.apk
         </div>
 
         <h2>Common Build Flags</h2>
@@ -236,9 +240,11 @@ public class MainActivity extends Activity {
             </table>
         </div>
 
+        <p>Check your installed version anytime with <code>mkapk -v</code> or <code>mkapk --version</code>.</p>
+
         <h2>Next Steps</h2>
         <ul>
-            <li>Read the <a href="configuration.html">Configuration Guide</a> for advanced project setup</li>
+            <li>Read the <a href="configuration.html">Configuration Guide</a> for <code>DEPENDENCIES</code>, <code>COMPOSE_ENABLED</code>, and <code>COMPILATION_FLAGS</code></li>
             <li>Check the <a href="usage-guide.html">Usage Guide</a> for all available commands</li>
             <li>Visit the <a href="faq.html">FAQ</a> for common questions</li>
         </ul>

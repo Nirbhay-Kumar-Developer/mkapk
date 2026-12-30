@@ -63,17 +63,23 @@
 "RES_DIR": "res",
 "ASSETS_DIR": "assets",
 "MANIFEST": "AndroidManifest.xml",
-"SDK_ROOT": "/android-sdk/Sdk",
+"SDK_ROOT": "~/android-sdk/Sdk",
 "TARGET_SDK": "36",
 "MIN_SDK": "21",
 "JAVA_VERSION": "17",
-"COMPOSE_PLUGIN": "",
+"COMPOSE_ENABLED": false,
 "PROGUARD_RULES": "proguard-rules.pro",
-"KEYSTORE": "/.android/debug.keystore",
+"KEYSTORE": "~/.android/debug.keystore",
 "KEYSTORE_ALIAS": "androiddebugkey",
 "NDK_BIN": "",
 "SYSTEM_SHARED_LIBS": [],
 "DEPENDENCIES": [],
+"COMPILATION_FLAGS": {
+  "JAVA": [],
+  "KOTLIN": [],
+  "RESOURCES": [],
+  "DEX": []
+},
 "NATIVE_TARGETS": []
 }</code></pre>
 ​<h2>Field Reference</h2>
@@ -125,13 +131,13 @@
 <td><code>SDK_ROOT</code></td>
 <td>String (path)</td>
 <td>No</td>
-<td>Android SDK root directory (default: <code>"/android-sdk/Sdk"</code>). Supports <code></code> expansion.</td>
+<td>Android SDK root directory (default: <code>"~/android-sdk/Sdk"</code>). Supports <code>~</code> expansion.</td>
 </tr>
 <tr>
 <td><code>TARGET_SDK</code></td>
 <td>String (number)</td>
 <td>Yes</td>
-<td>Target Android API level (default: <code>"36"</code>). Triggers automatic platform download if missing.</td>
+<td>Target Android API level (default: <code>"36"</code>). Automatically falls back to installing <code>android.jar</code> via <code>sdkmanager</code> if missing.</td>
 </tr>
 <tr>
 <td><code>MIN_SDK</code></td>
@@ -146,10 +152,16 @@
 <td>Java source and release byte compatibility level passed to javac (default: <code>"17"</code>).</td>
 </tr>
 <tr>
-<td><code>COMPOSE_PLUGIN</code></td>
-<td>String (path)</td>
+<td><code>COMPOSE_ENABLED</code></td>
+<td>Boolean</td>
 <td>No</td>
-<td>Path to Jetpack Compose Kotlin compiler plugin JAR.</td>
+<td>Enables Jetpack Compose support (default: <code>false</code>). Replaces deprecated <code>COMPOSE_PLUGIN</code>; fails validation if not a boolean. Auto-detects your Kotlin version and pulls the matching compiler plugin (Kotlin 2.0+ and 1.x).</td>
+</tr>
+<tr>
+<td><code>COMPILATION_FLAGS</code></td>
+<td>Object</td>
+<td>No</td>
+<td>Custom compilation flags per stage. Strictly allows only array-of-string keys: <code>JAVA</code>, <code>KOTLIN</code>, <code>RESOURCES</code>, and <code>DEX</code>. Reserved or unsafe flags are rejected during validation.</td>
 </tr>
 <tr>
 <td><code>PROGUARD_RULES</code></td>
@@ -179,13 +191,13 @@
 <td><code>SYSTEM_SHARED_LIBS</code></td>
 <td>Array[String]</td>
 <td>No</td>
-<td>System or prebuilt shared libraries to bundle in APK <code>lib/<abi></code> (e.g., <code>"c++_shared"</code>, <code>"log"</code>).</td>
+<td>System or prebuilt shared libraries to bundle in APK <code>lib/&lt;abi&gt;</code> (e.g., <code>"c++_shared"</code>, <code>"log"</code>).</td>
 </tr>
 <tr>
 <td><code>DEPENDENCIES</code></td>
 <td>Array[String]</td>
 <td>Yes (if the project has dependencies)</td>
-<td>Remote Maven coordinates for AAR and JAR dependencies resolved transitively via Eclipse Aether.</td>
+<td>Maven and AAR coordinates resolved from Google Maven and Maven Central with caching, version mediation, resource/asset/native library merging, consumer ProGuard rules, and <code>ManifestMerger2</code>.</td>
 </tr>
 <tr>
 <td><code>NATIVE_TARGETS</code></td>
@@ -197,15 +209,66 @@
 </div>
 ​<h2>Dependencies & Local Libraries</h2>
 ​<h3>Remote Dependencies (<code>DEPENDENCIES</code>)</h3>
-<p>mkapk features a native dependency resolver powered by Maven Artifact Resolver (formely Aether) within the persistent background daemon.</p>
+<p>mkapk resolves Maven and AAR dependencies from Google Maven and Maven Central using Maven Artifact Resolver (formerly Aether) within the persistent background daemon. It supports local caching, version mediation, resource/asset/native library merging, consumer ProGuard rules, and <code>ManifestMerger2</code> integration.</p>
 ​<pre><code>"DEPENDENCIES": [
-"androidx.core:core-ktx:1.13.0",
-"androidx.appcompat:appcompat:1.7.0",
-"com.google.code.gson:gson:2.11.0"
+  "androidx.core:core-ktx:1.13.0",
+  "androidx.appcompat:appcompat:1.7.0",
+  "com.google.code.gson:gson:2.11.0"
 ]</code></pre>
 ​<h3>Local JAR Libraries (<code>libs/</code>)</h3>
 <p>Any local <code>.jar</code> files dropped into the root <code>libs/</code> directory are automatically detected and appended to the classpath for <code>javac</code>, <code>kotlinc</code>, <code>d8</code>, and <code>r8</code> without requiring manual entries in <code>config.json</code>.</p>
 
+​<h2>Jetpack Compose (<code>COMPOSE_ENABLED</code>)</h2>
+<p>Enable Jetpack Compose directly in <code>config.json</code> with a boolean flag. mkapk auto-detects your installed Kotlin version and pulls the matching Compose compiler plugin (supporting both Kotlin 2.0+ and 1.x).</p>
+<div class="alert alert-warning">
+<strong>Breaking Change (v0.4.0):</strong> <code>COMPOSE_PLUGIN</code> is deprecated. Replace it with <code>"COMPOSE_ENABLED": true</code>. Passing a non-boolean value for <code>COMPOSE_ENABLED</code> fails config validation.
+</div>
+<pre><code>{
+  "COMPOSE_ENABLED": true,
+  "DEPENDENCIES": [
+    "androidx.compose.ui:ui:1.7.0",
+    "androidx.compose.material3:material3:1.3.0"
+  ]
+}</code></pre>
+​<h2>Custom Compilation Flags (<code>COMPILATION_FLAGS</code>)</h2>
+<p>Pass extra compiler or tool flags for specific build stages using the <code>COMPILATION_FLAGS</code> object. Built-in validation rejects unknown keys and blocks reserved or unsafe options.</p>
+<div class="table-responsive">
+<table>
+<tr>
+<th>Key</th>
+<th>Type</th>
+<th>Build Stage</th>
+</tr>
+<tr>
+<td><code>JAVA</code></td>
+<td>Array[String]</td>
+<td>Java compilation (<code>javac</code>)</td>
+</tr>
+<tr>
+<td><code>KOTLIN</code></td>
+<td>Array[String]</td>
+<td>Kotlin compilation (<code>kotlinc</code>)</td>
+</tr>
+<tr>
+<td><code>RESOURCES</code></td>
+<td>Array[String]</td>
+<td>Resource compilation/linking (<code>aapt2</code>)</td>
+</tr>
+<tr>
+<td><code>DEX</code></td>
+<td>Array[String]</td>
+<td>DEX conversion and optimization (<code>d8</code> / <code>r8</code>)</td>
+</tr>
+</table>
+</div>
+<pre><code>{
+  "COMPILATION_FLAGS": {
+    "JAVA": ["-Xlint:deprecation"],
+    "KOTLIN": ["-Xjvm-default=all"],
+    "RESOURCES": ["--auto-add-overlay"],
+    "DEX": ["--debug"]
+  }
+}</code></pre>
 ​<h2>Native Targets Configuration</h2>
 <p>Define custom native compilation targets for C and C++ source code:</p>
 ​<pre><code>"NATIVE_TARGETS": [
@@ -233,7 +296,7 @@
 <tr>
 <td><code>NAME</code></td>
 <td>String</td>
-<td>Target library name without prefix or extension (produces <code>lib<NAME>.so</code>).</td>
+<td>Target library name without prefix or extension (produces <code>lib&lt;NAME&gt;.so</code>).</td>
 </tr>
 <tr>
 <td><code>SOURCES</code></td>
@@ -260,17 +323,17 @@
 -keep public class * {
 public *;
 }
-​Keep JNI native bridge functions
-​-keepclasseswithmembernames class * {
-native <methods>;
+# Keep JNI native bridge functions
+-keepclasseswithmembernames class * {
+native &lt;methods&gt;;
 }
-​Keep enumeration values
-​-keepclassmembers enum * {
-public static [] values();
-public static  valueOf(java.lang.String);
+# Keep enumeration values
+-keepclassmembers enum * {
+public static **[] values();
+public static ** valueOf(java.lang.String);
 }
-​Keep Android entry points
-​-keep public class * extends android.app.Activity
+# Keep Android entry points
+-keep public class * extends android.app.Activity
 -keep public class * extends android.app.Service
 -keep public class * extends android.content.BroadcastReceiver</code></pre>
   
@@ -321,7 +384,7 @@ public static  valueOf(java.lang.String);
 "SRC_DIR": "src",
 "RES_DIR": "res",
 "MANIFEST": "AndroidManifest.xml",
-"SDK_ROOT": "/android-sdk/Sdk",
+"SDK_ROOT": "~/android-sdk/Sdk",
 "TARGET_SDK": "36",
 "MIN_SDK": "21",
 "JAVA_VERSION": "17",

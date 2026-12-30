@@ -27,12 +27,11 @@
                         <a href="quickstart.html">Quick Start</a>
                         <a href="configuration.html">Configuration</a>
                         <a href="usage-guide.html">Usage Guide</a>
-                        <a href="advanced.html">Advanced</a>
                     </div>
                 </li>
                 <li><a href="faq.html">FAQ</a></li>
                 <li><a href="troubleshooting.html">Troubleshooting</a></li>
-                
+
                 <li><a href="https://github.com/Nirbhay-Kumar-Developer/mkapk" target="_blank"><i class="fab fa-github"></i> GitHub</a></li>
             </ul>
             <div class="hamburger" id="hamburger">
@@ -66,9 +65,9 @@
                 <i class="fas fa-chevron-down"></i>
             </div>
             <div class="faq-answer">
-                <p>mkapk is a lightweight Android build tool designed for Termux. It allows you to compile Android apps (APKs) directly on your Android device without the overhead of cross-compilation. It supports Java, Kotlin, C++, C, and other languages through an extensible plugin system.</p>
+                <p>mkapk is a lightweight Android build tool designed for Termux. It allows you to compile Android apps (APKs) directly on your Android device without the overhead of cross-compilation, with built-in support for Java, Kotlin, Jetpack Compose, C++, C, and Maven/AAR dependencies.</p>
             </div>
-        </div>        
+        </div>
 
         <div class="faq-item">
             <div class="faq-question">
@@ -100,7 +99,7 @@
             <div class="faq-answer">
                 <p>mkapk itself is relatively small (~730KB), but you need storage for:</p>
                 <ul>
-                    <li>Android SDK and OpenJDK: ~1-2 GB.</li>                    
+                    <li>Android SDK and OpenJDK: ~1-2 GB.</li>
                     <li>Your projects: Varies by size.</li>
                     <li>Plugin Languages: Varies by size.</li>
                 </ul>
@@ -114,9 +113,9 @@
                 <i class="fas fa-chevron-down"></i>
             </div>
             <div class="faq-answer">
-                <p>Follow the <a href="installation.html">installation guide. In later updates "mkapk update" will update it.</a>:</p>               
+                <p>Re-run the installer from the <a href="installation.html">installation guide</a> to fetch the latest <code>mkapk-aarch64.deb</code> release.</p>
             </div>
-        </div>        
+        </div>
 
         <h2>Building & Compilation</h2>
 
@@ -176,12 +175,12 @@
                 <i class="fas fa-chevron-down"></i>
             </div>
             <div class="faq-answer">
-                <p><strong>Built-in support:</strong> Java, Kotlin, C, C++</p>
-                <p><strong>Through plugins:</strong> Any language which compiles to JVM bytecode or machine code, via the plugin system.</p>
+                <p><strong>Built-in support:</strong> Java, Kotlin (including Jetpack Compose), C, and C++.</p>
+                <p><strong>Plugins:</strong> The experimental Plugin Manager (<code>mkapk install</code> / <code>uninstall</code>) was temporarily removed in v0.4.0 and will return in the next release.</p>
             </div>
         </div>
 
-        <h2>Performance & Optimization</h2>       
+        <h2>Performance & Optimization</h2>
 
         <div class="faq-item">
             <div class="faq-question">
@@ -201,9 +200,9 @@
             <div class="faq-answer">
                 <p>Several techniques:</p>
                 <ul>
-                    <li>Use release builds with R8 optimization</li>                    
+                    <li>Use release builds with R8 optimization</li>
                     <li>Build architecture-specific APKs instead of universal</li>
-                    <li>Minimize dependencies and unused resources</li>                   
+                    <li>Minimize dependencies and unused resources</li>
                 </ul>
             </div>
         </div>
@@ -216,7 +215,37 @@
                 <i class="fas fa-chevron-down"></i>
             </div>
             <div class="faq-answer">
-                <p>Ensure your SDK_ROOT and TARGET_SDK are correctly set in <code>config.json</code>.</p>
+                <p>Ensure your <code>SDK_ROOT</code> and <code>TARGET_SDK</code> are correctly set in <code>config.json</code>. Starting in v0.4.0, mkapk automatically attempts a fallback installation of <code>android.jar</code> via <code>sdkmanager</code> if the target platform is missing.</p>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <div class="faq-question">
+                <span>How do I enable Jetpack Compose?</span>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            <div class="faq-answer">
+                <p>Set <code>"COMPOSE_ENABLED": true</code> in <code>config.json</code> (replacing the deprecated <code>COMPOSE_PLUGIN</code> field). mkapk auto-detects your installed Kotlin version and pulls the matching Compose compiler plugin for both Kotlin 2.0+ and 1.x.</p>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <div class="faq-question">
+                <span>How do I pass custom compiler or DEX flags?</span>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            <div class="faq-answer">
+                <p>Add a <code>COMPILATION_FLAGS</code> object in <code>config.json</code> with any of the allowed array-of-string keys: <code>JAVA</code>, <code>KOTLIN</code>, <code>RESOURCES</code>, or <code>DEX</code>. Reserved or unsafe flags are rejected automatically during validation.</p>
+            </div>
+        </div>
+
+        <div class="faq-item">
+            <div class="faq-question">
+                <span>How do Maven and AAR dependencies work?</span>
+                <i class="fas fa-chevron-down"></i>
+            </div>
+            <div class="faq-answer">
+                <p>List dependency coordinates in the <code>DEPENDENCIES</code> array in <code>config.json</code>. mkapk resolves them from Google Maven and Maven Central with caching, version mediation, resource/asset/native library merging, consumer ProGuard rules, and <code>ManifestMerger2</code> integration.</p>
             </div>
         </div>
 
@@ -248,7 +277,7 @@
                 <i class="fas fa-chevron-down"></i>
             </div>
             <div class="faq-answer">
-                <p>Yes! mkapk has an extensible plugin system. See the <a href="https://github.com/Nirbhay-Kumar-Developer/mkapk-plugins">Plugin Reposirory</a> for detailed instructions on creating and signing plugins.</p>
+                <p>The experimental <code>mkapk install</code> and <code>mkapk uninstall</code> commands were temporarily removed in v0.4.0 while the Plugin Manager is updated for the next release. See the <a href="https://github.com/Nirbhay-Kumar-Developer/mkapk-plugins">Plugin Repository</a> for updates.</p>
             </div>
         </div>
 
@@ -258,7 +287,7 @@
                 <i class="fas fa-chevron-down"></i>
             </div>
             <div class="faq-answer">
-                <p>Yes, mkapk uses cryptographic verification (SHA256 + RSA) to ensure plugin integrity. Only signed plugins from trusted sources should be installed.</p>
+                <p>When available, mkapk verifies plugins cryptographically (SHA256 + RSA). For v0.4.0, AAR extraction also includes path-traversal and symlink checks.</p>
             </div>
         </div>
     </div>

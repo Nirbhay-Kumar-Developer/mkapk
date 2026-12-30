@@ -32,7 +32,7 @@
                 </li>
                 <li><a href="faq.html">FAQ</a></li>
                 <li><a href="troubleshooting.html">Troubleshooting</a></li>
-                <li><a href="htyps://github.com/Nirbhay-Kumar-Developer/mkapk-plugins">Plugins</a></li>
+                <li><a href="https://github.com/Nirbhay-Kumar-Developer/mkapk-plugins">Plugins</a></li>
                 <li><a href="https://github.com/Nirbhay-Kumar-Developer/mkapk" target="_blank"><i class="fab fa-github"></i> GitHub</a></li>
             </ul>
             <div class="hamburger" id="hamburger">
@@ -88,14 +88,9 @@
                     <td><code>mkapk clean</code></td>
                 </tr>
                 <tr>
-                    <td><code>install</code></td>
-                    <td>Install a language plugin</td>
-                    <td><code>mkapk install <plugin.pl></code></td>
-                </tr>
-                <tr>
-                    <td><code>uninstall</code></td>
-                    <td>Remove a language plugin</td>
-                    <td><code>mkapk uninstall <plugin_name></code></td>
+                    <td><code>-v</code> / <code>--version</code></td>
+                    <td>Print the installed mkapk version</td>
+                    <td><code>mkapk --version</code></td>
                 </tr>
                 <tr>
                     <td><code>help</code></td>
@@ -103,6 +98,10 @@
                     <td><code>mkapk help</code></td>
                 </tr>
             </table>
+        </div>
+
+        <div class="alert alert-warning">
+            <strong>Breaking Change (v0.4.0):</strong> The experimental <code>mkapk install</code> and <code>mkapk uninstall</code> commands have been temporarily removed. The Plugin Manager will be re-added in the next release.
         </div>
 
         <h2>Detailed Commands</h2>
@@ -225,25 +224,11 @@
             <li>Configuration files</li>
         </ul>
 
-        <h3>mkapk install &lt;plugin.pl&gt;</h3>
-        <p>Install a language plugin (unsigned .pl package).</p>
+        <h3>mkapk -v / --version</h3>
+        <p>Print the installed version of mkapk.</p>
 
         <div class="command-box">
-            <span class="prompt">$</span> mkapk install my-plugin.pl
-        </div>
-
-        <p>The plugin must be:</p>
-        <ul>
-            <li>A signed ZIP archive</li>
-            <li>Contain plugin.json manifest</li>
-            <li>Signed with valid cryptographic signature</li>
-        </ul>
-
-        <h3>mkapk uninstall &lt;plugin_name&gt;</h3>
-        <p>Remove an installed language plugin.</p>
-
-        <div class="command-box">
-            <span class="prompt">$</span> mkapk uninstall rust
+            <span class="prompt">$</span> mkapk --version
         </div>
 
         <h3>mkapk help</h3>
@@ -254,7 +239,7 @@
         </div>
 
         <h2>Output Files</h2>
-        <p>After building, you'll find these files in the <code>bin/</code> directory:</p>
+        <p>After building, you'll find APKs in <code>bin/debug/</code> or <code>bin/release/</code>:</p>
 
         <div class="table-responsive">
             <table>
@@ -263,32 +248,20 @@
                     <th>Purpose</th>
                 </tr>
                 <tr>
-                    <td><code>MyApp.debug.apk</code></td>
-                    <td>Debug build for development/testing</td>
+                    <td><code>bin/debug/&lt;NAME&gt;-&lt;arch&gt;.debug.apk</code></td>
+                    <td>Architecture-specific debug APK for development/testing</td>
                 </tr>
                 <tr>
-                    <td><code>MyApp.release.apk</code></td>
-                    <td>Release build for distribution</td>
+                    <td><code>bin/release/&lt;NAME&gt;-&lt;arch&gt;.release.apk</code></td>
+                    <td>Signed, optimized release APK for distribution</td>
                 </tr>
                 <tr>
-                    <td><code>MyApp-universal.apk</code></td>
-                    <td>Universal APK with all architectures (large file)</td>
+                    <td><code>bin/&lt;type&gt;/&lt;NAME&gt;-universal.&lt;type&gt;.apk</code></td>
+                    <td>Universal APK containing all supported architectures</td>
                 </tr>
                 <tr>
-                    <td><code>MyApp-armv7.apk</code></td>
-                    <td>ARM 32-bit specific APK</td>
-                </tr>
-                <tr>
-                    <td><code>MyApp-arm64.apk</code></td>
-                    <td>ARM 64-bit specific APK</td>
-                </tr>
-                <tr>
-                    <td><code>MyApp-x86.apk</code></td>
-                    <td>x86 32-bit specific APK</td>
-                </tr>
-                <tr>
-                    <td><code>MyApp-x86_64.apk</code></td>
-                    <td>x86 64-bit specific APK</td>
+                    <td><code>&lt;arch&gt;</code> values</td>
+                    <td><code>armv7</code>, <code>arm64</code>, <code>x86</code>, <code>x86_64</code></td>
                 </tr>
             </table>
         </div>
@@ -298,15 +271,15 @@
             <div class="step">
                 <div class="step-number">1</div>
                 <div class="step-content">
-                    <h4>Change Detection</h4>
-                    <p>mkapk scans and hashes all source files to detect changes since last build.</p>
+                    <h4>Change Detection & Dependency Resolution</h4>
+                    <p>mkapk hashes sources, headers, assets, config, and ProGuard/AndResGuard configs (including deletions and R.txt shifts), then resolves Maven/AAR dependencies with caching and version mediation.</p>
                 </div>
             </div>
             <div class="step">
                 <div class="step-number">2</div>
                 <div class="step-content">
-                    <h4>Resource Compilation</h4>
-                    <p>AAPT2 compiles Android resources and generates R.java</p>
+                    <h4>Manifest Merging & Resource Compilation</h4>
+                    <p>ManifestMerger2 merges dependency manifests, and AAPT2 compiles Android resources and generates R.java.</p>
                 </div>
             </div>
             <div class="step">
@@ -340,8 +313,8 @@
             <div class="step">
                 <div class="step-number">7</div>
                 <div class="step-content">
-                    <h4>Alignment & Signing</h4>
-                    <p>Zipalign optimizes layout, apksigner signs with keystore</p>
+                    <h4>Stripping, 16 KB Alignment & Signing</h4>
+                    <p>Release native libraries are stripped, stored uncompressed, aligned to 16 KB boundaries (<code>zipalign -P 16</code>), and signed with <code>apksigner</code>.</p>
                 </div>
             </div>
         </div>
@@ -350,17 +323,17 @@
 
         <h3>Using ADB</h3>
         <div class="command-box">
-            <span class="prompt">$</span> adb install bin/MyApp.debug.apk
+            <span class="prompt">$</span> adb install bin/debug/MyApp-arm64.debug.apk
         </div>
 
         <h3>Direct Installation (from Termux)</h3>
         <div class="command-box">
-            <span class="prompt">$</span> pm install -r bin/MyApp.debug.apk
+            <span class="prompt">$</span> pm install -r bin/debug/MyApp-arm64.debug.apk
         </div>
 
         <h3>Upgrade Existing App</h3>
         <div class="command-box">
-            <span class="prompt">$</span> adb install -r bin/MyApp.debug.apk
+            <span class="prompt">$</span> adb install -r bin/debug/MyApp-arm64.debug.apk
         </div>
 
         <h2>Tips & Tricks</h2>
