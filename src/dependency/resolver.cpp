@@ -112,10 +112,10 @@ static bool is_within_dir(const fs::path& root, const fs::path& target) {
     fs::path canonical_target = fs::weakly_canonical(target, ec);
     if (ec) return false;
 
-    auto [it_root, it_target] = std::mismatch(
+    auto it_root = std::mismatch(
         canonical_root.begin(), canonical_root.end(),
         canonical_target.begin(), canonical_target.end()
-    );
+    ).first;
     return it_root == canonical_root.end();
 }
 

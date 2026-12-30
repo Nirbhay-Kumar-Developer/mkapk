@@ -156,7 +156,10 @@ namespace MkapkEnv {
         candidates.push_back("/data/data/com.termux/files/usr/opt/kotlin/build.txt");
 
         for (const auto& build_txt : candidates) {
-            if (!fs::exists(build_txt)) continue;
+            std::string raw_path = build_txt.string();
+            if (raw_path.find("..") != std::string::npos || raw_path.find('\0') != std::string::npos) continue;
+            std::error_code ec;
+            if (!fs::is_regular_file(build_txt, ec) || ec) continue;
             std::ifstream in(build_txt);
             std::string version;
             if (!std::getline(in, version)) continue;
