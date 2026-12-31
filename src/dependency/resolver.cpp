@@ -26,6 +26,27 @@ namespace MkapkResolver {
 constexpr uint32_t GRAPH_MAGIC = 0x4D4B4447; // "MKDG" in Little-Endian
 constexpr uint16_t GRAPH_VERSION = 1;
 
+static std::string strip_kmp_suffix(std::string artifact_id) {
+    if (artifact_id.size() > 8 && artifact_id.compare(artifact_id.size() - 8, 8, "-android") == 0) {
+        artifact_id.erase(artifact_id.size() - 8);
+    } else if (artifact_id.size() > 4 && artifact_id.compare(artifact_id.size() - 4, 4, "-jvm") == 0) {
+        artifact_id.erase(artifact_id.size() - 4);
+    }
+    return artifact_id;
+}
+
+static int platform_preference_score(const std::string& path_or_id) {
+    if (path_or_id.find("-android/") != std::string::npos ||
+        (path_or_id.size() > 8 && path_or_id.compare(path_or_id.size() - 8, 8, "-android") == 0)) {
+        return 2;
+    }
+    if (path_or_id.find("-jvm/") != std::string::npos ||
+        (path_or_id.size() > 4 && path_or_id.compare(path_or_id.size() - 4, 4, "-jvm") == 0)) {
+        return 1;
+    }
+    return 0;
+}
+
 struct GraphNode {
     std::string group_id;
     std::string artifact_id;
@@ -36,7 +57,7 @@ struct GraphNode {
 
     std::string ga_key() const {
         // Use the actual resolved artifact directory (<group>/<artifactId>/<version>/<file>)
-        // so KMP fallback resolutions (e.g. annotation -> annotation-jvm) mediate against direct -jvm deps.
+        // so KMP platform resolutions (-android / -jvm) mediate against base coordinates.
         if (!relative_path.empty()) {
             fs::path rel(relative_path);
             fs::path ver_dir = rel.parent_path();
@@ -44,18 +65,11 @@ struct GraphNode {
             if (!art_dir.empty() && art_dir.has_filename()) {
                 std::string resolved_art_id = art_dir.filename().string();
                 if (!resolved_art_id.empty() && resolved_art_id != "." && resolved_art_id != "..") {
-                    if (resolved_art_id.size() > 4 && resolved_art_id.compare(resolved_art_id.size() - 4, 4, "-jvm") == 0) {
-                        resolved_art_id.erase(resolved_art_id.size() - 4);
-                    }
-                    return group_id + ":" + resolved_art_id;
+                    return group_id + ":" + strip_kmp_suffix(resolved_art_id);
                 }
             }
         }
-        std::string canonical_id = artifact_id;
-        if (canonical_id.size() > 4 && canonical_id.compare(canonical_id.size() - 4, 4, "-jvm") == 0) {
-            canonical_id.erase(canonical_id.size() - 4);
-        }
-        return group_id + ":" + canonical_id;
+        return group_id + ":" + strip_kmp_suffix(artifact_id);
     }
 };
 
@@ -85,6 +99,13 @@ static std::string trim(const std::string& str) {
     if (first == std::string::npos) return "";
     size_t last = str.find_last_not_of(" \t\r\n");
     return str.substr(first, (last - first + 1));
+}
+
+static std::string to_lower_ascii(std::string s) {
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return s;
 }
 
 static bool is_safe_path_component(const std::string& s) {
@@ -237,7 +258,9 @@ static bool parse_coordinate(const std::string& raw, ParsedCoordinate& out) {
     out.artifact_id = parts[1];
 
     if (parts.size() == 3) {
-        out.extension = (out.group_id.rfind("androidx.", 0) == 0) ? "aar" : "jar";
+        bool is_android_group = (out.group_id.rfind("androidx.", 0) == 0) ||
+                                (out.group_id.rfind("com.google.android.", 0) == 0);
+        out.extension = is_android_group ? "aar" : "jar";
         out.version = parts[2];
     } else if (parts.size() == 4) {
         out.extension = parts[2];
@@ -286,6 +309,17 @@ static std::vector<std::string> split_version_tokens(const std::string& v) {
     return parts;
 }
 
+static int qualifier_rank(const std::string& q_lower) {
+    if (q_lower == "dev") return 1;
+    if (q_lower == "snapshot") return 2;
+    if (q_lower == "alpha" || q_lower == "a") return 3;
+    if (q_lower == "beta" || q_lower == "b") return 4;
+    if (q_lower == "milestone" || q_lower == "m") return 5;
+    if (q_lower == "rc" || q_lower == "cr") return 6;
+    if (q_lower == "ga" || q_lower == "final" || q_lower == "release") return 7;
+    return 0;
+}
+
 static int compare_versions(const std::string& v1, const std::string& v2) {
     if (v1 == v2) return 0;
     auto p1 = split_version_tokens(v1);
@@ -296,8 +330,8 @@ static int compare_versions(const std::string& v1, const std::string& v2) {
         std::string s1 = (i < p1.size()) ? p1[i] : "0";
         std::string s2 = (i < p2.size()) ? p2[i] : "0";
 
-        bool is_num1 = !s1.empty() && std::all_of(s1.begin(), s1.end(), ::isdigit);
-        bool is_num2 = !s2.empty() && std::all_of(s2.begin(), s2.end(), ::isdigit);
+        bool is_num1 = !s1.empty() && std::all_of(s1.begin(), s1.end(), [](unsigned char c) { return std::isdigit(c); });
+        bool is_num2 = !s2.empty() && std::all_of(s2.begin(), s2.end(), [](unsigned char c) { return std::isdigit(c); });
 
         if (is_num1 && is_num2) {
             auto strip_zeros = [](const std::string& s) {
@@ -313,7 +347,16 @@ static int compare_versions(const std::string& v1, const std::string& v2) {
         } else if (!is_num1 && is_num2) {
             return -1;
         } else {
-            if (s1 != s2) return (s1 > s2) ? 1 : -1;
+            std::string l1 = to_lower_ascii(s1);
+            std::string l2 = to_lower_ascii(s2);
+            if (l1 != l2) {
+                int r1 = qualifier_rank(l1);
+                int r2 = qualifier_rank(l2);
+                if (r1 != 0 && r2 != 0 && r1 != r2) {
+                    return (r1 > r2) ? 1 : -1;
+                }
+                return (l1 > l2) ? 1 : -1;
+            }
         }
     }
     return 0;
@@ -362,7 +405,7 @@ std::vector<std::string> resolve_dependencies(const std::vector<std::string>& co
     // --- PHASE 2: SERVE DIRECTLY FROM CACHE GRAPH IF COMPLETE ---
     if (all_cached && !combined_cached_nodes.empty()) {
 
-        // Version mediation: Highest version wins for each groupId:artifactId
+        // Version mediation: Highest version wins; tie-break -android > -jvm > base
         std::map<std::string, GraphNode> best_nodes;
         for (const auto& node : combined_cached_nodes) {
             std::string key = node.ga_key();
@@ -371,30 +414,14 @@ std::vector<std::string> resolve_dependencies(const std::vector<std::string>& co
                 best_nodes[key] = node;
             } else {
                 int cmp = compare_versions(node.version, it->second.version);
-                if (cmp > 0 || (cmp == 0 && node.relative_path.find("-jvm/") != std::string::npos && it->second.relative_path.find("-jvm/") == std::string::npos)) {
+                if (cmp > 0 || (cmp == 0 &&
+                    platform_preference_score(node.relative_path) > platform_preference_score(it->second.relative_path))) {
                     it->second = node;
                 }
             }
         }
 
         for (const auto& [ga, node] : best_nodes) {
-            std::string fname = node.file_path.filename().string();
-            // Drop legacy split Kotlin stdlib artifacts
-            if (fname.find("kotlin-stdlib-jdk7") != std::string::npos ||
-                fname.find("kotlin-stdlib-jdk8") != std::string::npos) {
-                continue;
-            }
-            // Drop older folded -ktx JARs (e.g. collection-ktx-1.2.0.jar) when a newer base JAR
-            // (e.g. collection-jvm-1.4.4.jar) is already present in the resolved graph.
-            if (ga.size() > 4 && ga.compare(ga.size() - 4, 4, "-ktx") == 0 && node.extension == "jar") {
-                std::string base_key = ga.substr(0, ga.size() - 4);
-                auto base_it = best_nodes.find(base_key);
-                if (base_it != best_nodes.end() && base_it->second.extension == "jar" &&
-                    compare_versions(base_it->second.version, node.version) > 0) {
-                    continue;
-                }
-            }
-
             if (fs::exists(node.file_path)) {
                 resolved_paths.push_back(node.file_path.string());
             }
