@@ -53,6 +53,9 @@ struct MkapkConfig {
     // Dependencies
     std::vector<std::string> dependencies;
 
+    // Annotation Processors / Compiler Plugins (kept off runtime/DEX classpath)
+    std::vector<std::string> plugins;
+
     // Custom Compilation Flags
     CompilationFlagsConfig compilation_flags;
 
