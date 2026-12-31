@@ -267,6 +267,24 @@ namespace MkapkEnv {
                 }
             }
 
+            if (j.contains("PLUGINS")) {
+                if (!j["PLUGINS"].is_array()) {
+                    config.validation_error = "PLUGINS must be a JSON array of Maven coordinate strings.";
+                    UI::error("Invalid PLUGINS configuration.", config.validation_error);
+                    config.is_valid = false;
+                    return config;
+                }
+                for (const auto& plugin : j["PLUGINS"]) {
+                    if (!plugin.is_string()) {
+                        config.validation_error = "PLUGINS must contain only string Maven coordinates.";
+                        UI::error("Invalid PLUGINS configuration.", config.validation_error);
+                        config.is_valid = false;
+                        return config;
+                    }
+                    config.plugins.push_back(plugin.get<std::string>());
+                }
+            }
+
             if (j.contains("NATIVE_TARGETS") && j["NATIVE_TARGETS"].is_array()) {
                 for (const auto& item : j["NATIVE_TARGETS"]) {
                     NativeTargetConfig target_cfg;

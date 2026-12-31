@@ -81,7 +81,8 @@ Result<void> compile_incremental_java(
     const fs::path& out_dir,
     const std::vector<fs::path>& changed_files,
     RunFunc run_func,
-    const std::vector<fs::path>& extra_dependency_jars = {}
+    const std::vector<fs::path>& extra_dependency_jars = {},
+    const std::vector<fs::path>& annotation_processor_jars = {}
 );
 
 Result<void> compile_incremental_kotlin(

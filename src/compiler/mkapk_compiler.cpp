@@ -154,7 +154,8 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
     RunFunc run,
     const std::vector<fs::path>& extra_jvm_classpaths,
     bool is_release,
-    const std::vector<fs::path>& compose_plugin_jars)
+    const std::vector<fs::path>& compose_plugin_jars,
+    const std::vector<fs::path>& annotation_processor_jars)
 {
     fs::path java_out = fs::absolute(bin_dir / "classes" / "java_classes");
     fs::path dex_cache = fs::absolute(bin_dir / "dex_cache");
@@ -249,7 +250,8 @@ Result<std::pair<fs::path, fs::path>> compile_source_logic(
             java_out,
             changed_files["java"],
             run,
-            extra_jvm_classpaths
+            extra_jvm_classpaths,
+            annotation_processor_jars
         );
         if (java_res.is_err()) {
             return Result<std::pair<fs::path, fs::path>>::error(java_res.get_error());

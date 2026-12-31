@@ -19,6 +19,7 @@ namespace fs = std::filesystem;
 Result<void> DependencyStage::execute(const MkapkConfig& config, PipelineContext& ctx) {
     ctx.active_manifest_path = ctx.manifest_path;
     ctx.compose_plugin_jars.clear();
+    ctx.annotation_processor_jars.clear();
 
     // Resolve Jetpack Compose compiler plugin & its Maven dependencies separately from app runtime deps
     fs::path compose_hash_file = ctx.build_dir / ".hashes" / "compose.hash";
@@ -92,6 +93,86 @@ Result<void> DependencyStage::execute(const MkapkConfig& config, PipelineContext
     } else {
         fs::remove(compose_manifest_file);
         fs::remove(compose_hash_file);
+    }
+
+    // Resolve annotation processor / compiler plugin dependencies separately (never added to runtime/R8/DEX)
+    fs::path plugins_hash_file = ctx.build_dir / ".hashes" / "plugins.hash";
+    fs::path plugins_manifest_file = ctx.build_dir / "plugins.txt";
+    if (!config.plugins.empty()) {
+        fs::create_directories(plugins_hash_file.parent_path());
+        std::stringstream plugins_ss;
+        for (const auto& plug : config.plugins) {
+            plugins_ss << plug << "\n";
+        }
+        std::string current_plugins_hash = std::to_string(std::hash<std::string>{}(plugins_ss.str()));
+
+        std::string cached_plugins_hash;
+        if (fs::exists(plugins_hash_file)) {
+            std::ifstream phf(plugins_hash_file);
+            phf >> cached_plugins_hash;
+        }
+
+        std::vector<fs::path> cached_plugin_jars;
+        bool missing_proc_jar = false;
+        if (fs::exists(plugins_manifest_file)) {
+            std::ifstream pmf(plugins_manifest_file);
+            std::string line;
+            while (std::getline(pmf, line)) {
+                if (!line.empty() && line.back() == '\r') line.pop_back();
+                if (line.empty()) continue;
+                fs::path jar_path(line);
+                if (!fs::exists(jar_path)) {
+                    missing_proc_jar = true;
+                }
+                cached_plugin_jars.push_back(jar_path);
+            }
+        } else {
+            missing_proc_jar = true;
+        }
+
+        if (current_plugins_hash != cached_plugins_hash || cached_plugin_jars.empty() || missing_proc_jar || ctx.diff.config_changed || ctx.force_all) {
+            UI::stage("Resolver", "Resolving annotation processors (PLUGINS)...");
+            auto resolved_plugins = MkapkResolver::resolve_dependencies(config.plugins, config);
+            if (resolved_plugins.empty()) {
+                return Result<void>::error("Failed to resolve annotation processors specified in PLUGINS.");
+            }
+
+            std::sort(resolved_plugins.begin(), resolved_plugins.end());
+            resolved_plugins.erase(std::unique(resolved_plugins.begin(), resolved_plugins.end()), resolved_plugins.end());
+
+            if (!MkapkExtractor::extract_all(resolved_plugins)) {
+                return Result<void>::error("Failed to unpack one or more AAR artifacts from PLUGINS.");
+            }
+
+            std::ofstream pmf(plugins_manifest_file);
+            for (const auto& artifact : resolved_plugins) {
+                fs::path ap(artifact);
+                fs::path jar_to_add;
+                if (ap.extension() == ".jar" && fs::exists(ap)) {
+                    jar_to_add = ap;
+                } else if (ap.extension() == ".aar") {
+                    fs::path extracted_jar = ap.parent_path() / "extracted_aar" / "classes.jar";
+                    if (fs::exists(extracted_jar)) {
+                        jar_to_add = extracted_jar;
+                    }
+                }
+                if (!jar_to_add.empty()) {
+                    ctx.annotation_processor_jars.push_back(jar_to_add);
+                    if (pmf.is_open()) pmf << jar_to_add.string() << "\n";
+                }
+            }
+            pmf.close();
+
+            std::ofstream phf(plugins_hash_file);
+            if (phf.is_open()) {
+                phf << current_plugins_hash << "\n";
+            }
+        } else {
+            ctx.annotation_processor_jars = std::move(cached_plugin_jars);
+        }
+    } else {
+        fs::remove(plugins_manifest_file);
+        fs::remove(plugins_hash_file);
     }
 
     if (config.dependencies.empty()) {
