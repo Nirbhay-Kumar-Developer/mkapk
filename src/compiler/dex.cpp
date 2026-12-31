@@ -11,6 +11,7 @@
 #include <chrono>
 #include <functional>
 #include <sstream>
+#include <cctype>
 #include <unistd.h>
 
 #include "mkapk_helpers.hpp"
@@ -20,6 +21,54 @@
 #include "mkapk_ui.hpp"
 
 namespace fs = std::filesystem;
+
+static fs::path resolve_rule_scan_root(const fs::path& jar) {
+    fs::path dir = jar.parent_path();
+    fs::path cur = dir;
+    while (!cur.empty() && cur != cur.root_path()) {
+        if (cur.filename() == "extracted_aar") {
+            return cur;
+        }
+        fs::path parent = cur.parent_path();
+        if (parent == cur) break;
+        cur = parent;
+    }
+    return dir;
+}
+
+static bool is_proguard_rule_file(const fs::path& file_path, const fs::path& scan_root) {
+    std::string fname = file_path.filename().string();
+    std::string ext = file_path.extension().string();
+    std::transform(fname.begin(), fname.end(), fname.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+
+    if (fname == "proguard.txt" || fname == "consumer-rules.pro" || fname == "proguard.pro") {
+        return true;
+    }
+    if (ext == ".pro") {
+        return true;
+    }
+
+    // Match any rule file placed inside a proguard/ directory (e.g. META-INF/proguard/*)
+    std::error_code ec;
+    fs::path rel = fs::relative(file_path.parent_path(), scan_root, ec);
+    if (!ec) {
+        for (const auto& part : rel) {
+            std::string seg = part.string();
+            std::transform(seg.begin(), seg.end(), seg.begin(), [](unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
+            if (seg == "proguard") {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
 /**
  * Utility to collect all compiled .class files.
@@ -374,22 +423,34 @@ Result<void> run_dex_r8(
 
     // Discover and forward library consumer rules for active project dependencies
     std::set<std::string> seen_rules;
-    std::vector<std::string> rule_filenames = {
-        "proguard.txt",
-        "consumer-rules.pro",
-        "proguard.pro"
-    };
+    std::set<std::string> seen_scan_roots;
 
     for (const auto& jar : extra_dependency_jars) {
-        // Path A: Inspect directories of supplied dependency JARs/AARs
-        fs::path dir = jar.parent_path();
-        for (const auto& name : rule_filenames) {
-            fs::path candidate = dir / name;
-            if (fs::exists(candidate) && fs::file_size(candidate) > 0) {
-                std::string abs_rule = fs::absolute(candidate).string();
-                if (seen_rules.insert(abs_rule).second) {
-                    args.push_back("--pg-conf");
-                    args.push_back(abs_rule);
+        // Path A: Recursively inspect extracted AAR / dependency directory for ProGuard rules
+        fs::path scan_root = resolve_rule_scan_root(jar);
+        std::error_code scan_ec;
+        if (fs::exists(scan_root, scan_ec) && fs::is_directory(scan_root, scan_ec)) {
+            std::string abs_root = fs::absolute(scan_root, scan_ec).string();
+            if (!scan_ec && seen_scan_roots.insert(abs_root).second) {
+                std::vector<std::string> discovered_rules;
+                for (const auto& entry : fs::recursive_directory_iterator(
+                         scan_root, fs::directory_options::skip_permission_denied, scan_ec)) {
+                    std::error_code entry_ec;
+                    if (!entry.is_regular_file(entry_ec) || entry_ec) continue;
+                    if (!is_proguard_rule_file(entry.path(), scan_root)) continue;
+                    auto sz = entry.file_size(entry_ec);
+                    if (entry_ec || sz == 0) continue;
+                    fs::path abs_path = fs::absolute(entry.path(), entry_ec);
+                    if (!entry_ec) {
+                        discovered_rules.push_back(abs_path.string());
+                    }
+                }
+                std::sort(discovered_rules.begin(), discovered_rules.end());
+                for (const auto& abs_rule : discovered_rules) {
+                    if (seen_rules.insert(abs_rule).second) {
+                        args.push_back("--pg-conf");
+                        args.push_back(abs_rule);
+                    }
                 }
             }
         }

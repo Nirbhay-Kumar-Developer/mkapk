@@ -171,34 +171,28 @@ bool extract_aar(const std::string& aar_path) {
             safe_name += parts[pi];
         }
 
-        if (safe_name == "AndroidManifest.xml" ||
-            safe_name == "classes.jar" ||
-            safe_name == "proguard.txt" ||
-            safe_name == "R.txt" ||
-            safe_name.rfind("res/", 0) == 0 ||
-            safe_name.rfind("jni/", 0) == 0 ||
-            safe_name.rfind("libs/", 0) == 0 ||
-            safe_name.rfind("assets/", 0) == 0) {
+        if (safe_name.empty()) {
+            continue;
+        }
 
-            fs::path target_path = dest_dir / safe_name;
+        fs::path target_path = dest_dir / safe_name;
 
-            // Guard against Zip Slip path traversal (use normalized name)
-            if (!is_within_root(dest_dir, target_path)) {
-                UI::error("Blocked Zip Slip traversal attempt in AAR", entry_name);
-                extraction_failed = true;
-                break;
-            }
+        // Guard against Zip Slip path traversal (use normalized name)
+        if (!is_within_root(dest_dir, target_path)) {
+            UI::error("Blocked Zip Slip traversal attempt in AAR", entry_name);
+            extraction_failed = true;
+            break;
+        }
 
-            if (!extract_zip_entry(archive, i, target_path)) {
-                extraction_failed = true;
-                break;
-            }
-            // Defense-in-depth symlink check
-            if (fs::is_symlink(target_path)) {
-                UI::error("Extracted file is a symlink (potential attack)", entry_name);
-                extraction_failed = true;
-                break;
-            }
+        if (!extract_zip_entry(archive, i, target_path)) {
+            extraction_failed = true;
+            break;
+        }
+        // Defense-in-depth symlink check
+        if (fs::is_symlink(target_path)) {
+            UI::error("Extracted file is a symlink (potential attack)", entry_name);
+            extraction_failed = true;
+            break;
         }
     }
 
